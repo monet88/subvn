@@ -212,7 +212,11 @@ const MESSAGE = {
   SET_CUSTOM_ALLOWED_SITE_ENABLED: "FUGUANG_SET_CUSTOM_ALLOWED_SITE_ENABLED",
   ADD_CUSTOM_ALLOWED_SITE: "FUGUANG_ADD_CUSTOM_ALLOWED_SITE",
   REMOVE_CUSTOM_ALLOWED_SITE: "FUGUANG_REMOVE_CUSTOM_ALLOWED_SITE",
-  ENABLE_CURRENT_SITE: "FUGUANG_ENABLE_CURRENT_SITE"
+  ENABLE_CURRENT_SITE: "FUGUANG_ENABLE_CURRENT_SITE",
+  // Player Control Anchor & Quick Control Panel surface
+  QUERY_PLAYER_STATE: "FUGUANG_QUERY_PLAYER_STATE",
+  OPEN_MANAGEMENT_HUB: "FUGUANG_OPEN_MANAGEMENT_HUB",
+  OPEN_PIP_STAGE: "FUGUANG_OPEN_PIP_STAGE"
 };
 const SIDEPANEL_STATUS_PORT_NAME = "fuguang-sidepanel-status-v1";
 const BROWSER_ABORT_ERROR_BRAND = Symbol("fuguang.browser.abort-error");
@@ -239,8 +243,11 @@ const BROWSER_JOB_EXECUTION_HEARTBEAT_MS = 10_000;
 const CAPTION_POSITION_STORAGE_KEY = "captionPosition";
 const OVERLAY_BRIDGE_SCRIPT_ID = "fuguang-overlay-bridge";
 const PAGE_SNIFFER_SCRIPT_ID = "fuguang-page-sniffer";
+// Player Control Anchor & Quick Control Panel surface
+const PLAYER_CONTROLS_SCRIPT_ID = "fuguang-player-controls";
 const OVERLAY_BRIDGE_SCRIPT_FILES = ["src/content/subtitle-overlay.js", "src/content/media-bridge.js"];
 const PAGE_SNIFFER_SCRIPT_FILES = ["src/content/page-sniffer.js"];
+const PLAYER_CONTROLS_SCRIPT_FILES = ["src/content/player-controls.js"];
 // Only http(s) pages can receive content scripts; file:// local jobs go through the panel/offscreen instead.
 const ALLOWED_SITE_SCRIPT_REGISTRATIONS = [
   {
@@ -252,6 +259,11 @@ const ALLOWED_SITE_SCRIPT_REGISTRATIONS = [
     id: PAGE_SNIFFER_SCRIPT_ID,
     js: PAGE_SNIFFER_SCRIPT_FILES,
     world: "MAIN"
+  },
+  {
+    id: PLAYER_CONTROLS_SCRIPT_ID,
+    js: PLAYER_CONTROLS_SCRIPT_FILES,
+    world: "ISOLATED"
   }
 ];
 const LEGACY_CAPTION_TOP_RATIO_KEY = "captionTopRatio";
@@ -707,7 +719,7 @@ async function handleMessage(message, sender) {
       await activatePage(message.tabId);
       return {};
     case MESSAGE.START_PRELOAD_AUTO:
-      return startBestPreload(message.tabId, message.candidate);
+      return startBestPreload(await resolveStartPreloadTabId(message, sender), message.candidate);
     case MESSAGE.RETRY_PRELOAD:
       return retryPreload(message.tabId);
     case MESSAGE.RETRY_PRELOAD_CHUNKS:
@@ -779,6 +791,13 @@ async function handleMessage(message, sender) {
       return removeCustomAllowedSite(message.siteId);
     case MESSAGE.ENABLE_CURRENT_SITE:
       return enableCurrentSite(message.tabId);
+    // Player Control Anchor & Quick Control Panel surface
+    case MESSAGE.QUERY_PLAYER_STATE:
+      return queryPlayerState(resolveSenderTabId(message, sender));
+    case MESSAGE.OPEN_MANAGEMENT_HUB:
+      return openSidePanel(resolveSenderTabId(message, sender));
+    case MESSAGE.OPEN_PIP_STAGE:
+      return { ok: false, reason: "pip-not-implemented" };
     case FuguangTaskRuntimeProtocol.MESSAGE.PROCESS_JOB_CHUNK:
       return processOffscreenBrowserJobChunk(message);
     case FuguangTaskRuntimeProtocol.MESSAGE.GET_JOB_WORK:
@@ -861,6 +880,8 @@ async function activatePage(tabId) {
   }
   await injectPageScript(tabId, ["src/content/subtitle-preset-resolver.js", "src/content/cinema-dimmer.js", "src/content/subtitle-overlay.js"], { allFrames: true });
   await injectPageScript(tabId, ["src/content/media-bridge.js"], { allFrames: true });
+  // Player Control Anchor & Quick Control Panel surface
+  await injectPageScript(tabId, ["src/content/player-controls.js"], { allFrames: true });
   // Site API probes in the sniffer use the user's site session, so they only start once the user opens the
   // extension on this page. The flag is consumed by the sniffer injection that follows.
   await injectPageScript(tabId, null, {
@@ -9340,6 +9361,59 @@ async function enableCurrentSite(tabId) {
   tabAllowedHosts.set(tabId, true);
   await activatePage(tabId);
   return { siteId };
+}
+
+// Player Control Anchor & Quick Control Panel surface: a lightweight status snapshot without
+// triggering extraction, injection or any other side effect the full getStatus refresh performs.
+// Content-script senders cannot call chrome.tabs, so an absent message.tabId resolves from
+// sender.tab; an explicit tabId (side panel) still wins.
+function resolveSenderTabId(message, sender) {
+  const explicit = Number(message?.tabId);
+  if (Number.isInteger(explicit) && explicit >= 0) {
+    return explicit;
+  }
+  const senderTabId = Number(sender?.tab?.id);
+  return Number.isInteger(senderTabId) && senderTabId >= 0 ? senderTabId : null;
+}
+
+// START_PRELOAD_AUTO needs a real tab: fall back to the active tab when the sender carries none.
+async function resolveStartPreloadTabId(message, sender) {
+  const resolved = resolveSenderTabId(message, sender);
+  if (resolved !== null) {
+    return resolved;
+  }
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+  return tab?.id ?? null;
+}
+
+async function queryPlayerState(tabId) {
+  await browserJobRecoveryPromise;
+  const normalizedTabId = Number(tabId);
+  const state = Number.isInteger(normalizedTabId) && normalizedTabId >= 0
+    ? tabState.get(normalizedTabId)
+    : null;
+  const currentPageUrl = state?.page?.url || state?.context?.href || "";
+  const matchingRecord = Number.isInteger(normalizedTabId) && normalizedTabId >= 0
+    ? findBrowserPreloadRecordForTabPage(normalizedTabId, currentPageUrl)
+    : null;
+  let job = null;
+  if (matchingRecord) {
+    const readView = browserPreloadJobForRead(matchingRecord);
+    job = readView ? { id: readView.id, status: readView.status, stage: readView.stage, error: readView.error || "" } : null;
+  } else {
+    const visibleJob = state?.preloadJob;
+    // The full getStatus refresh also matches by stored candidate/page metadata; the cheap
+    // snapshot accepts the visible job when its page identity still matches the current page.
+    const visiblePageUrl = visibleJob?.metadata?.pageUrl || visibleJob?.translation?.transcript?.metadata?.pageUrl || "";
+    job = visibleJob && browserPageIdentitiesMatch(visiblePageUrl, currentPageUrl)
+      ? { id: visibleJob.id, status: visibleJob.status, stage: visibleJob.stage, error: visibleJob.error || "" }
+      : null;
+  }
+  const overlayEnabled = await chrome.storage.sync
+    .get({ subtitleOverlayEnabled: true })
+    .then(data => data.subtitleOverlayEnabled !== false)
+    .catch(() => true);
+  return { overlayEnabled, job };
 }
 
 async function tabHostIsAllowed(tabId, fallbackHost = "") {

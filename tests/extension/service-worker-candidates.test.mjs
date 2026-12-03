@@ -17989,20 +17989,27 @@ function fireStorageChange(key) {
 
 // Allowed Site boundary: dynamic registration and webRequest/page gating (ticket 01).
 {
-  // Startup registration: defaults register exactly the two scripts with the enabled hosts' patterns.
+  // Startup registration: defaults register exactly the three scripts with the enabled hosts' patterns.
   const overlay = registeredContentScripts.find(script => script.id === "fuguang-overlay-bridge");
   const sniffer = registeredContentScripts.find(script => script.id === "fuguang-page-sniffer");
+  const playerControls = registeredContentScripts.find(script => script.id === "fuguang-player-controls");
   assert.ok(overlay, "overlay+bridge content script must be registered on startup");
   assert.ok(sniffer, "page-sniffer content script must be registered on startup");
+  assert.ok(playerControls, "player-controls content script must be registered on startup");
   assert.equal(overlay.runAt, "document_start");
   assert.equal(overlay.allFrames, true);
   assert.deepEqual(overlay.js, ["src/content/subtitle-overlay.js", "src/content/media-bridge.js"]);
   assert.equal(sniffer.world, "MAIN");
   assert.deepEqual(sniffer.js, ["src/content/page-sniffer.js"]);
+  assert.equal(playerControls.world, "ISOLATED");
+  assert.equal(playerControls.runAt, "document_start");
+  assert.equal(playerControls.allFrames, true);
+  assert.deepEqual(playerControls.js, ["src/content/player-controls.js"]);
   assert.equal(overlay.persistAcrossSessions, true);
   for (const pattern of ["https://*.bilibili.com/*", "https://*.youtube.com/*", "http://*.b23.tv/*"]) {
     assert.ok(overlay.matches.includes(pattern), `startup matches include ${pattern}`);
     assert.ok(sniffer.matches.includes(pattern), `sniffer matches include ${pattern}`);
+    assert.ok(playerControls.matches.includes(pattern), `player-controls matches include ${pattern}`);
   }
   assert.equal(overlay.matches.some(pattern => pattern.includes("example-work.test")), false,
     "non-allowed hosts must not be registered");
@@ -18114,11 +18121,45 @@ function fireStorageChange(key) {
     const registered = registeredContentScripts.find(script => script.id === "fuguang-overlay-bridge");
     assert.ok(registered.matches.includes("https://*.niche-videos.test/*"),
       "the new custom domain must appear in the registered match patterns");
-    assert.equal(injections.length >= 3, true, "overlay, bridge, and sniffer are injected into the tab");
+    assert.equal(injections.length >= 4, true, "overlay, bridge, player-controls, and sniffer are injected into the tab");
     assert.ok(injections.some(injection => injection.files?.includes("src/content/page-sniffer.js")),
       "the page sniffer is injected immediately");
+    assert.ok(injections.some(injection => injection.files?.includes("src/content/player-controls.js")),
+      "the player-controls script is injected immediately");
   } finally {
     chrome.scripting.executeScript = originalExecuteScript;
     chrome.tabs.get = originalTabsGet;
   }
+}
+
+{
+  // QUERY_PLAYER_STATE: a cheap snapshot with no extraction or injection side effects.
+  const queryTabId = 9804;
+  const response = await context.handleMessage({ type: "FUGUANG_QUERY_PLAYER_STATE", tabId: queryTabId });
+  assert.equal(response.overlayEnabled, true, "the overlay defaults to enabled when storage is empty");
+  assert.equal(response.job, null, "a tab without state or job records reports no active job");
+
+  const originalSyncGet = chrome.storage.sync.get;
+  chrome.storage.sync.get = async () => ({ subtitleOverlayEnabled: false });
+  try {
+    const disabled = await context.handleMessage({ type: "FUGUANG_QUERY_PLAYER_STATE", tabId: queryTabId });
+    assert.equal(disabled.overlayEnabled, false, "the stored overlay toggle is reported back");
+  } finally {
+    chrome.storage.sync.get = originalSyncGet;
+  }
+
+  const state = context.getState(queryTabId);
+  state.page = { url: "https://example.test/watch/player-state" };
+  state.preloadJob = {
+    id: "player-state-job",
+    status: "running",
+    stage: "translation",
+    error: "",
+    metadata: { pageUrl: "https://example.test/watch/player-state" }
+  };
+  const withJob = await context.handleMessage({ type: "FUGUANG_QUERY_PLAYER_STATE", tabId: queryTabId });
+  assert.equal(withJob.job?.id, "player-state-job", "the visible job snapshot is returned");
+  assert.equal(withJob.job?.stage, "translation");
+  assert.equal(withJob.job?.status, "running");
+  vm.runInContext(`tabState.delete(${queryTabId})`, context);
 }
