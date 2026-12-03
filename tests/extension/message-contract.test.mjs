@@ -8,7 +8,8 @@ const files = {
   overlay: read("extension/src/content/subtitle-overlay.js"),
   mediaBridge: read("extension/src/content/media-bridge.js"),
   pageSniffer: read("extension/src/content/page-sniffer.js"),
-  playerControls: read("extension/src/content/player-controls.js")
+  playerControls: read("extension/src/content/player-controls.js"),
+  pipStage: read("extension/src/content/pip-stage.js")
 };
 const webFfmpeg = read("extension/web-ffmpeg/src/app.js");
 
@@ -61,7 +62,8 @@ assert.deepEqual(backgroundHandled, new Set([
   "ENABLE_CURRENT_SITE",
   "QUERY_PLAYER_STATE",
   "OPEN_MANAGEMENT_HUB",
-  "OPEN_PIP_STAGE"
+  "OPEN_PIP_STAGE",
+  "PIP_STAGE_NOTICE"
 ]));
 
 const sidepanelSent = messageKeysForPattern(files.sidepanel, /type:\s*MESSAGE\.([A-Z0-9_]+)/g);
@@ -91,8 +93,13 @@ assert.deepEqual(backgroundRuntimeSent, new Set([
 assert.equal(hasSetDifference(backgroundRuntimeSent, offscreenHandled), false);
 
 const overlayHandled = messageKeysForPattern(files.overlay, /message\?\.type === MESSAGE\.([A-Z0-9_]+)/g);
+// OPEN_PIP_STAGE and PIP_STAGE_NOTICE are consumed by the PiP Stage controller, not the overlay.
+const pipStageHandled = new Set(["OPEN_PIP_STAGE", "PIP_STAGE_NOTICE"]);
 const backgroundTabSent = messageKeysForPattern(files.background, /(?:broadcastMessageToFrames\([^,]+,\s*\{\s*type:\s*MESSAGE\.|chrome\.tabs\.sendMessage\([^,]+,\s*\{\s*type:\s*MESSAGE\.)([A-Z0-9_]+)/g);
-assert.equal(hasSetDifference(backgroundTabSent, overlayHandled), false);
+assert.equal(hasSetDifference(backgroundTabSent, new Set([...overlayHandled, ...pipStageHandled])), false);
+assert.ok(
+  /case MESSAGE\.PIP_STAGE_NOTICE:[^]*?chrome\.tabs\.sendMessage\([^]*?PIP_STAGE_NOTICE/.test(files.background),
+  "the SW relays PiP notices to the sender tab");
 
 for (const messageKey of Object.keys(backgroundMessages)) {
   const occurrences = countMessageKeyOccurrences(files.background, messageKey);

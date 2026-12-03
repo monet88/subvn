@@ -13,7 +13,8 @@
     QUERY_PLAYER_STATE: "FUGUANG_QUERY_PLAYER_STATE",
     START_PRELOAD_AUTO: "FUGUANG_START_PRELOAD_AUTO",
     OPEN_MANAGEMENT_HUB: "FUGUANG_OPEN_MANAGEMENT_HUB",
-    OPEN_PIP_STAGE: "FUGUANG_OPEN_PIP_STAGE"
+    OPEN_PIP_STAGE: "FUGUANG_OPEN_PIP_STAGE",
+    PIP_STAGE_NOTICE: "FUGUANG_PIP_STAGE_NOTICE"
   };
 
   const HOST_ID = "fuguang-player-controls-host";
@@ -63,6 +64,7 @@
       dimLabel: "Làm mờ video (%)",
       pipButton: "PiP Stage",
       pipNotice: "PiP sẽ có ở bản tiếp theo.",
+      pipFailed: "Không thể mở PiP Stage.",
       hubButton: "Mở Hub quản lý"
     },
     en: {
@@ -84,6 +86,7 @@
       dimLabel: "Dim video (%)",
       pipButton: "PiP Stage",
       pipNotice: "PiP arrives in the next release.",
+      pipFailed: "Could not open the PiP Stage.",
       hubButton: "Open Management Hub"
     }
   };
@@ -125,6 +128,7 @@
 
   try {
     chrome.storage.onChanged.addListener(handleStorageChange);
+    chrome.runtime.onMessage.addListener(handleRuntimeMessage);
     window.__fuguangPlayerControlsCleanup = cleanup;
   } catch {
     return;
@@ -231,6 +235,15 @@
 
   function normalizeLocale(value) {
     return value === "en" ? "en" : DEFAULT_LOCALE;
+  }
+
+  // PiP Stage failure notices arrive from the pip-stage content script via the SW relay.
+  function handleRuntimeMessage(message) {
+    if (message?.type === MESSAGE.PIP_STAGE_NOTICE && message.notice?.vi) {
+      const text = locale === "en" ? (message.notice.en || message.notice.vi) : message.notice.vi;
+      showPipNotice(text);
+    }
+    return false;
   }
 
   async function loadLocale() {
@@ -526,12 +539,9 @@
       saveSetting(SYNC_KEYS.dim, clamp(Math.round(Number(event.target.value) || 0), 0, 60)));
     shadow.querySelector(".fuguang-pip").addEventListener("click", async () => {
       try {
-        const response = await chrome.runtime.sendMessage({ type: MESSAGE.OPEN_PIP_STAGE });
-        if (response?.ok === false && response?.reason === "pip-not-implemented") {
-          showPipNotice();
-        }
+        await chrome.runtime.sendMessage({ type: MESSAGE.OPEN_PIP_STAGE });
       } catch {
-        showPipNotice();
+        showPipNotice(t("pipFailed"));
       }
     });
     shadow.querySelector(".fuguang-hub").addEventListener("click", async () => {
@@ -543,15 +553,15 @@
     });
   }
 
-  function showPipNotice() {
+  function showPipNotice(text) {
     const notice = panel?.querySelector("[data-fuguang-notice]");
     if (!notice) {
       return;
     }
-    notice.textContent = t("pipNotice");
+    notice.textContent = text || t("pipNotice");
     notice.classList.add("is-visible");
     window.clearTimeout(pipNoticeTimer);
-    pipNoticeTimer = window.setTimeout(() => notice.classList.remove("is-visible"), 2600);
+    pipNoticeTimer = window.setTimeout(() => notice.classList.remove("is-visible"), 4000);
   }
 
   async function toggleVietsub() {
@@ -751,6 +761,7 @@
     cleanupTrackedListeners.length = 0;
     try {
       chrome.storage.onChanged.removeListener(handleStorageChange);
+      chrome.runtime.onMessage.removeListener(handleRuntimeMessage);
     } catch {
       // A stale context after extension reload may already be invalidated.
     }
