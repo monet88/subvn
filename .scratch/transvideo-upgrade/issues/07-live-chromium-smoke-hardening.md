@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Dynamic Allowed Sites & Non-Interference), 03 (Soft-Caption-First Subtitle Job (YouTube, Bilibili & HTML5)), 04 (Expanded Media Source Adapters (Bilibili.tv & Douyin/TikTok/Xiaohongshu)), 05 (Player Control Anchor & Quick Control Panel (Alt+T)), 06 (PiP Stage (Document PiP & Canvas Fallback))
 
-**Status:** ready-for-merge
+**Status:** resolved
 
 - [x] On a non-allowed webpage in live Chromium, zero extension content scripts mount, zero **Player Control Anchor** nodes appear, and zero **Media Sources** are recorded until the user clicks "Enable for this site" in the **Management Hub**.
 - [x] On a real Bilibili video, the **Player Control Anchor** mounts cleanly in the native right control bar without clipping buttons, `Alt+T` toggles the **Quick Control Panel** (including in full screen), **Soft Caption Track** or ASR fallback generates synced Vietnamese subtitles rendered across **Subtitle Presets** with `line-height: 1.38`, **Cinema Dimmer** dims/restores cleanly, and **PiP Stage** opens/closes without breaking Bilibili playback.

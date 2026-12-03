@@ -4,7 +4,7 @@
 
 **Blocked by:** 02 (Six Subtitle Presets, Center Lock & Cinema Dimmer), 05 (Player Control Anchor & Quick Control Panel (Alt+T))
 
-**Status:** ready-for-merge
+**Status:** resolved
 
 - [x] Clicking the **PiP Stage** button in the **Quick Control Panel** opens a Document Picture-in-Picture window when available, mirroring the active video via `captureStream()` without detaching or reparenting the host site's `<video>` node.
 - [x] The **PiP Stage** renders synchronized active cues from the current **Subtitle Track** using the shared **Subtitle Preset** style resolver and reflects live changes to **Subtitle Preset**, font size, opacity, and bilingual mode without closing or reopening PiP.

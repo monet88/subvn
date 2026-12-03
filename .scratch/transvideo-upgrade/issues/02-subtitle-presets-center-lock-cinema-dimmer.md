@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-merge
+**Status:** resolved
 
 - [x] Shared viewing preferences in `chrome.storage.sync` add `subtitlePreset` (default `"box_outline"`), `subtitleLockCenter` (default `true`), and `cinemaDimPercent` (clamped `0..60`, default `0`) without breaking existing stored keys (`subtitleFontSize`, `subtitleBackgroundOpacity`, `subtitleOverlayEnabled`, `subtitleDisplayMode`, `captionPosition`).
 - [x] A single pure style-resolution helper maps `(subtitlePreset, subtitleBackgroundOpacity)` to background, border, shadow, blur, primary Vietnamese text styling, and secondary original-text styling for all six presets (`outline`, `box_outline`, `glass_box`, `cinema`, `cinema_outline`, `light_box`).
@@ -30,7 +30,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-merge
+**Status:** resolved
 
 - [x] Shared viewing preferences in `chrome.storage.sync` add `subtitlePreset` (default `"box_outline"`), `subtitleLockCenter` (default `true`), and `cinemaDimPercent` (clamped `0..60`, default `0`) without breaking existing stored keys (`subtitleFontSize`, `subtitleBackgroundOpacity`, `subtitleOverlayEnabled`, `subtitleDisplayMode`, `captionPosition`).
 - [x] A single pure style-resolution helper maps `(subtitlePreset, subtitleBackgroundOpacity)` to background, border, shadow, blur, primary Vietnamese text styling, and secondary original-text styling for all six presets (`outline`, `box_outline`, `glass_box`, `cinema`, `cinema_outline`, `light_box`).

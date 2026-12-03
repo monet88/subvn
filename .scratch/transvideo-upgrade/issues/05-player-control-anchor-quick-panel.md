@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Dynamic Allowed Sites & Non-Interference), 02 (Six Subtitle Presets, Center Lock & Cinema Dimmer)
 
-**Status:** ready-for-merge
+**Status:** resolved
 
 - [x] A Shadow-DOM **Player Control Anchor** mounts without clipping native buttons or duplicating nodes into control bars for Bilibili (`.com`/`.tv`), Douyin/TikTok/Xiaohongshu (`xgplayer`), and YouTube (standard & Shorts), surviving SPA navigation and player re-renders cleanly.
 - [x] On custom **Allowed Sites** where no known player control bar matches, the **Player Control Anchor** mounts as an unobtrusive corner anchor on the active video frame.

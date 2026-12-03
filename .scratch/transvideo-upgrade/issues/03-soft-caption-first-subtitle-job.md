@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-merge
+**Status:** resolved
 
 - [x] Starting a **Subtitle Job** probes the active tab for a **Soft Caption Track** in priority order (Bilibili `.com`/`.tv`, YouTube timedtext/player tracks/DOM tracks, generic HTML5 `<track>`/`textTracks`) within a short timeout (~2.5s) and reports a localized probing status (`VI | EN`).
 - [x] The HTML5/DOM caption probe strictly ignores tracks injected by Liusheng Vietsub itself so it never re-reads or re-translates its own rendered **Subtitle Track**.

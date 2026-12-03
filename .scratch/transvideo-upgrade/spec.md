@@ -1,6 +1,6 @@
 # Liusheng Vietsub — Viewing Experience, Site Allowlist & Soft-Caption Upgrade
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem Statement
 

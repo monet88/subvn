@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-merge
+**Status:** resolved
 
 - [x] The Bilibili media adapter recognizes international Bilibili (`bilibili.tv`, `b23.tv`, and international Bilibili CDN/playinfo shapes) alongside mainland Bilibili and produces valid audio-first **Media Source** plans compatible with the existing Range-request fetch fallback.
 - [x] A new Short-Video Media Adapter plugged into the **Media Source** resolver chain supports Douyin (`douyin.com`, `iesdouyin.com`), TikTok (`tiktok.com`), and Xiaohongshu (`xiaohongshu.com`, `rednote.com`).

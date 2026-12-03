@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-merge
+**Status:** resolved
 
 - [x] Static blanket `<all_urls>` content-script declarations are removed from the extension manifest and replaced with dynamic content-script registration synchronized from persisted **Allowed Site** settings (`allowedSiteIds` and `customAllowedSites` in local extension storage) on install, startup, and settings updates.
 - [x] Built-in **Allowed Sites** default to enabled for Bilibili (`bilibili.com`, `bilibili.tv`, `b23.tv`), Douyin (`douyin.com`, `iesdouyin.com`), YouTube (`youtube.com`, `youtu.be`, `youtube-nocookie.com`), TikTok (`tiktok.com`), Xiaohongshu/RedNote (`xiaohongshu.com`, `xhslink.com`, `rednote.com`), and X (`x.com`, `twitter.com`), matching exact hosts and subdomain suffixes.
