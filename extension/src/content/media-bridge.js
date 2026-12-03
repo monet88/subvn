@@ -5,8 +5,10 @@
 
   const PAGE_MEDIA_FOUND = "FUGUANG_PAGE_MEDIA_FOUND";
   const PAGE_CONTEXT_FOUND = "FUGUANG_PAGE_CONTEXT_FOUND";
+  const PAGE_SOFT_CAPTIONS = "FUGUANG_PAGE_SOFT_CAPTIONS";
   const PAGE_SNIFFER_MESSAGE = "FUGUANG_PAGE_SNIFFER_MEDIA";
   const PAGE_SNIFFER_CONTEXT = "FUGUANG_PAGE_SNIFFER_CONTEXT";
+  const PAGE_SNIFFER_SOFT_CAPTIONS = "FUGUANG_PAGE_SNIFFER_SOFT_CAPTIONS";
   let lastMediaUrl = "";
   let lastContextSignature = "";
   let active = true;
@@ -31,6 +33,8 @@
       sendMedia(event.data.media);
     } else if (event.data?.type === PAGE_SNIFFER_CONTEXT) {
       sendContext(event.data.context);
+    } else if (event.data?.type === PAGE_SNIFFER_SOFT_CAPTIONS) {
+      sendSoftCaptions(event.data.softCaptions);
     }
   }
 
@@ -104,6 +108,16 @@
     safeRuntimeSend({
       type: PAGE_MEDIA_FOUND,
       media
+    });
+  }
+
+  function sendSoftCaptions(softCaptions) {
+    if (!active || !softCaptions || !Array.isArray(softCaptions.payloads)) {
+      return;
+    }
+    safeRuntimeSend({
+      type: PAGE_SOFT_CAPTIONS,
+      softCaptions
     });
   }
 

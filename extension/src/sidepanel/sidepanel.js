@@ -3,6 +3,7 @@ const MESSAGE = {
   GET_STATUS: "FUGUANG_GET_STATUS",
   GET_CANDIDATES: "FUGUANG_GET_CANDIDATES",
   START_PRELOAD_AUTO: "FUGUANG_START_PRELOAD_AUTO",
+  START_PRELOAD_FORCE_ASR: "FUGUANG_START_PRELOAD_FORCE_ASR",
   RETRY_PRELOAD: "FUGUANG_RETRY_PRELOAD",
   RETRY_PRELOAD_CHUNKS: "FUGUANG_RETRY_PRELOAD_CHUNKS",
   RERUN_ASR_PRELOAD: "FUGUANG_RERUN_ASR_PRELOAD",
@@ -185,6 +186,7 @@ const I18N = {
     localMediaPermissionPrompt: "Chọn file cục bộ đang phát: {name}",
     localMediaPermissionReady: "Đã cấp quyền file cục bộ: {name}",
     submittingSource: "Đang gửi nguồn media đã chọn...",
+    probingSoftCaptions: "Đang dò phụ đề có sẵn trên nền tảng (tối đa ~2,5 giây)...",
     taskSubmitted: "Đã gửi tác vụ.",
     waitingNewSubtitles: "Đang chờ phụ đề từ tác vụ mới.",
     startFailedNoJob: "Tiến trình nền không tạo được tác vụ. Hãy tải lại tiện ích rồi thử lại.",
@@ -342,6 +344,7 @@ const I18N = {
     continueTaskTitle: "Tiếp tục từ bước đang dừng mà không đổi phần tách âm thanh, ASR hay dịch.",
     rerunAsrTitle: "Chạy lại ASR từ âm thanh đã tách; phụ đề cũ giữ nguyên tới khi có kết quả mới.",
     rerunAsrNeedsAudioTitle: "Không có cache âm thanh để dùng lại. Hãy tách lại trước.",
+    softCaptionProvenance: "Nguồn phụ đề gốc: {platform}{source}{language}",
     continueTranslateTitle: "Tiếp tục dịch phần lời gốc đã có mà không chạy lại ASR.",
     continueAsrTitle: "Tiếp tục ASR từ âm thanh đã tách mà không tải lại media.",
     retryFailedTitle: "Chỉ thử lại các đoạn bị lỗi trong tác vụ này.",
@@ -523,6 +526,7 @@ const I18N = {
     localMediaPermissionPrompt: "请选择当前正在播放的本地文件：{name}",
     localMediaPermissionReady: "已授权本地文件：{name}",
     submittingSource: "正在提交当前页面的媒体源...",
+    probingSoftCaptions: "正在探测平台自带字幕（最多约 2.5 秒）...",
     taskSubmitted: "任务已提交。",
     waitingNewSubtitles: "正在等待新任务的字幕。",
     startFailedNoJob: "后台没有创建任务，请重新加载扩展后重试。",
@@ -680,6 +684,7 @@ const I18N = {
     continueTaskTitle: "从当前卡住的位置继续，不改变抽取、ASR、翻译的边界。",
     rerunAsrTitle: "复用已抽取音频重新识别；新结果成功保存前会继续显示现有字幕。",
     rerunAsrNeedsAudioTitle: "没有可复用音频缓存，请重新抽取。",
+    softCaptionProvenance: "原始字幕来源：{platform}{source}{language}",
     continueTranslateTitle: "继续翻译已有原文，不重新识别音频。",
     continueAsrTitle: "继续识别已抽取的音频，不重新下载媒体。",
     retryFailedTitle: "只重试当前任务里的失败分段。",
@@ -861,6 +866,7 @@ const I18N = {
     localMediaPermissionPrompt: "Choose the local file currently playing: {name}",
     localMediaPermissionReady: "Local file authorized: {name}",
     submittingSource: "Submitting the selected media source...",
+    probingSoftCaptions: "Probing for existing platform captions (up to ~2.5s)...",
     taskSubmitted: "Task submitted.",
     waitingNewSubtitles: "Waiting for subtitles from the new task.",
     startFailedNoJob: "The background service did not create a task. Reload the extension and try again.",
@@ -1018,6 +1024,7 @@ const I18N = {
     continueTaskTitle: "Continue from the step where the task stopped without changing extraction, ASR, or translation boundaries.",
     rerunAsrTitle: "Run ASR again from extracted audio; existing subtitles stay visible until new results are saved.",
     rerunAsrNeedsAudioTitle: "No reusable audio cache is available. Extract again first.",
+    softCaptionProvenance: "Original caption source: {platform}{source}{language}",
     continueTranslateTitle: "Continue translating existing source text without running ASR again.",
     continueAsrTitle: "Continue ASR from extracted audio without downloading media again.",
     retryFailedTitle: "Retry only failed segments in this task.",
@@ -1274,8 +1281,8 @@ elements.localeVietnamese.addEventListener("click", () => setLocale("vi"));
 elements.localeEnglish.addEventListener("click", () => setLocale("en"));
 elements.tabTask.addEventListener("click", () => showTab("task"));
 elements.tabSettings.addEventListener("click", () => showTab("settings"));
+elements.rerunAsr.addEventListener("click", () => rerunAsrFromSidePanel({ forceAsr: !currentJobId }));
 elements.startPreload.addEventListener("click", () => startPreloadFromSidePanel());
-elements.rerunAsr.addEventListener("click", () => rerunAsrFromSidePanel());
 elements.retryPreload.addEventListener("click", () => retryPreloadFromSidePanel());
 elements.retryTranslation.addEventListener("click", () => retryTranslationFromSidePanel());
 elements.cancelPreload.addEventListener("click", () => cancelPreloadFromSidePanel());
@@ -2495,7 +2502,7 @@ async function refreshStatus() {
   }
 }
 
-async function startPreloadFromSidePanel() {
+async function startPreloadFromSidePanel({ forceAsr = false } = {}) {
   if (startRequestInFlight) {
     return;
   }
@@ -2536,7 +2543,7 @@ async function startPreloadFromSidePanel() {
       return;
     }
     await saveSourceLanguageSetting();
-    setMessage(t("submittingSource"));
+    setMessage(forceAsr ? t("submittingSource") : t("probingSoftCaptions"));
     if (!(await sidepanelRequestStillCurrent(requestContext))) {
       setMessage(t("tabChangedCancel"));
       return;
@@ -2553,7 +2560,7 @@ async function startPreloadFromSidePanel() {
       }
     }
     const response = await send({
-      type: MESSAGE.START_PRELOAD_AUTO,
+      type: forceAsr ? MESSAGE.START_PRELOAD_FORCE_ASR : MESSAGE.START_PRELOAD_AUTO,
       tabId: requestContext.tabId,
       candidate
     });
@@ -2707,8 +2714,14 @@ function retryPreloadMessage(job) {
   return t("continueTaskMessage");
 }
 
-async function rerunAsrFromSidePanel(chunkIndexes = []) {
+async function rerunAsrFromSidePanel(chunkIndexes = [], { forceAsr = false } = {}) {
   if (asrRetryRequestInFlight) {
+    return;
+  }
+  // "Chạy lại ASR" without a tracked job has no audio to reuse; it becomes an explicit
+  // new run that bypasses soft-caption probing in the background.
+  if (!currentJobId && forceAsr) {
+    await startPreloadFromSidePanel({ forceAsr: true });
     return;
   }
   await refreshActiveTab();
@@ -3017,6 +3030,17 @@ function renderJob(job) {
     metrics,
     chunkList(translation.chunkStatuses || progress.chunkStatuses || [])
   ];
+  const softCaption = job.metadata?.softCaption || job.progress?.metadata?.softCaption;
+  if (softCaption?.platform) {
+    const provenance = document.createElement("div");
+    provenance.className = "job-subtitle";
+    provenance.textContent = t("softCaptionProvenance", {
+      platform: softCaption.platform,
+      source: softCaption.source || "",
+      language: softCaption.language || ""
+    });
+    children.splice(1, 0, provenance);
+  }
   if (job.error) {
     const error = document.createElement("div");
     error.className = "job-error";
@@ -5554,7 +5578,9 @@ function updateActionButtons(job) {
   elements.rerunAsr.title = audioCacheRemoved || audioChunks <= 0
     ? t("rerunAsrNeedsAudioTitle")
     : t("rerunAsrTitle");
-  elements.rerunAsr.disabled = asrRetryRequestInFlight || !job || running || audioCacheRemoved || audioChunks <= 0;
+  // "Chạy lại ASR" with no reusable audio still works: it starts a fresh run that
+  // bypasses soft-caption probing instead of being a dead button.
+  elements.rerunAsr.disabled = asrRetryRequestInFlight || running;
   elements.retryPreload.textContent = t("continueTask");
   elements.retryPreload.title = continueBlockedByAudio
     ? t("retryNeedsExtractTitle")
