@@ -18003,7 +18003,7 @@ function fireStorageChange(key) {
   assert.ok(playerControls, "player-controls content script must be registered on startup");
   assert.equal(overlay.runAt, "document_start");
   assert.equal(overlay.allFrames, true);
-  assert.deepEqual(overlay.js, ["src/content/subtitle-overlay.js", "src/content/media-bridge.js"]);
+  assert.deepEqual(overlay.js, ["src/content/subtitle-preset-resolver.js", "src/content/cinema-dimmer.js", "src/content/subtitle-overlay.js", "src/content/media-bridge.js"]);
   assert.equal(sniffer.world, "MAIN");
   assert.deepEqual(sniffer.js, ["src/content/page-sniffer.js"]);
   assert.equal(playerControls.world, "ISOLATED");
