@@ -222,7 +222,8 @@ const MESSAGE = {
   // Player Control Anchor & Quick Control Panel surface
   QUERY_PLAYER_STATE: "FUGUANG_QUERY_PLAYER_STATE",
   OPEN_MANAGEMENT_HUB: "FUGUANG_OPEN_MANAGEMENT_HUB",
-  OPEN_PIP_STAGE: "FUGUANG_OPEN_PIP_STAGE"
+  OPEN_PIP_STAGE: "FUGUANG_OPEN_PIP_STAGE",
+  PIP_STAGE_NOTICE: "FUGUANG_PIP_STAGE_NOTICE"
 };
 const SIDEPANEL_STATUS_PORT_NAME = "fuguang-sidepanel-status-v1";
 const BROWSER_ABORT_ERROR_BRAND = Symbol("fuguang.browser.abort-error");
@@ -810,7 +811,17 @@ async function handleMessage(message, sender) {
     case MESSAGE.OPEN_MANAGEMENT_HUB:
       return openSidePanel(resolveSenderTabId(message, sender));
     case MESSAGE.OPEN_PIP_STAGE:
-      return { ok: false, reason: "pip-not-implemented" };
+      return openPipStage(resolveSenderTabId(message, sender));
+    case MESSAGE.PIP_STAGE_NOTICE:
+      // The pip-stage content script cannot reach the player-controls script directly:
+      // relay the localized notice to the sender tab's panel.
+      if (sender?.tab?.id !== undefined) {
+        await chrome.tabs.sendMessage(sender.tab.id, {
+          type: MESSAGE.PIP_STAGE_NOTICE,
+          notice: message.notice
+        }).catch(() => {});
+      }
+      return {};
     case FuguangTaskRuntimeProtocol.MESSAGE.PROCESS_JOB_CHUNK:
       return processOffscreenBrowserJobChunk(message);
     case FuguangTaskRuntimeProtocol.MESSAGE.GET_JOB_WORK:
@@ -9359,6 +9370,22 @@ async function openSidePanel(tabId) {
     throw new Error("当前 Chrome 不支持侧边栏。请升级 Chrome 后重试。");
   }
   await chrome.sidePanel.open({ tabId });
+  return {};
+}
+
+// PiP Stage: inject the resolver + controller on demand (PiP is user-triggered, so the
+// per-tab injection surface stays small), then fire the open trigger. The content script
+// replies synchronously; the actual documentPictureInPicture request continues in the page.
+async function openPipStage(tabId) {
+  if (!Number.isInteger(Number(tabId)) || Number(tabId) < 0) {
+    throw new Error("当前标签页不支持 PiP Stage。");
+  }
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    injectImmediately: true,
+    files: ["src/content/subtitle-preset-resolver.js", "src/content/pip-stage.js"]
+  });
+  await chrome.tabs.sendMessage(tabId, { type: MESSAGE.OPEN_PIP_STAGE }).catch(() => null);
   return {};
 }
 
