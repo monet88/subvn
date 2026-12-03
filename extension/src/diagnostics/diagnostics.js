@@ -10,21 +10,21 @@ jobIdInput.value = requestedJobId;
 form.addEventListener("submit", event => {
   event.preventDefault();
   exportDiagnostics(jobIdInput.value.trim()).catch(error => {
-    status.textContent = `导出失败：${error.message || String(error)}`;
+    status.textContent = `Xuất thất bại: ${error.message || String(error)}`;
   });
 });
 
 async function exportDiagnostics(jobId) {
   if (!jobId) {
-    throw new Error("请输入任务 ID。");
+    throw new Error("Vui lòng nhập ID tác vụ.");
   }
-  status.textContent = "正在读取诊断信息…";
+  status.textContent = "Đang đọc thông tin chẩn đoán…";
   const response = await chrome.runtime.sendMessage({
     type: GET_PRELOAD_DIAGNOSTICS,
     jobId
   });
   if (!response?.ok) {
-    throw new Error(response?.error || "后台没有返回诊断信息。");
+    throw new Error(response?.error || "Tiến trình nền không trả về thông tin chẩn đoán.");
   }
   const diagnostics = response.diagnostics || {};
   const entries = [{
@@ -35,7 +35,7 @@ async function exportDiagnostics(jobId) {
     const cache = await caches.open(file.cacheName);
     const cached = await cache.match(file.cacheUrl);
     if (!cached) {
-      throw new Error(`音频缓存已失效：${file.path}`);
+      throw new Error(`Bộ đệm âm thanh đã hết hạn: ${file.path}`);
     }
     entries.push({
       path: file.path,
@@ -52,7 +52,7 @@ async function exportDiagnostics(jobId) {
   } finally {
     setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
   }
-  status.textContent = `已生成诊断包：${entries.length - 1} 个音频文件。`;
+  status.textContent = `Đã tạo gói chẩn đoán: ${entries.length - 1} tệp âm thanh.`;
 }
 
 function createTar(entries) {

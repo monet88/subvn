@@ -107,10 +107,23 @@ export const FuguangBilibiliMediaAdapter = (() => {
       const url = new URL(candidate.url || "");
       return /(?:^|\.)bilivideo\.(?:com|cn)$/i.test(url.hostname) ||
         /(?:^|\.)bilibili(?:video)?\.com$/i.test(url.hostname) ||
-        /\/upgcxcode\//i.test(url.pathname);
+        isInternationalBilibiliMediaUrl(url);
     } catch {
       return false;
     }
+  }
+
+  // Mainland CDN hosts keep the simple domain match; overseas assets are matched by
+  // path shape (/upgcxcode/ m4s) or the known overseas CDN host prefixes instead of
+  // blind akamaized.net matching, so unrelated Apple/other CDN media stays out.
+  function isInternationalBilibiliMediaUrl(url) {
+    if (/(?:^|\.)bilibili\.tv$/i.test(url.hostname) || /(?:^|\.)b23\.tv$/i.test(url.hostname)) {
+      return true;
+    }
+    if (/(?:^|\.)upos-hz-[a-z0-9-]+\.(?:akamaized\.net|bilivideo\.com|bilivideo\.cn)$/i.test(url.hostname)) {
+      return true;
+    }
+    return /\/upgcxcode\//i.test(url.pathname) && /\.m4s(?:$|\?)/i.test(url.pathname + url.search);
   }
 
   return {

@@ -1,6 +1,7 @@
 export const FuguangBrowserLanguage = (() => {
-  const DEFAULT_TARGET_LANGUAGE = "zh-CN";
+  const DEFAULT_TARGET_LANGUAGE = "vi";
   const TARGET_LANGUAGE_NAMES = new Map([
+    ["vi", "Vietnamese"],
     ["zh-CN", "Chinese"],
     ["en", "English"],
     ["ja", "Japanese"],
@@ -54,7 +55,12 @@ export const FuguangBrowserLanguage = (() => {
     ["it", "it"],
     ["italian", "it"],
     ["意语", "it"],
-    ["意大利语", "it"]
+    ["意大利语", "it"],
+    ["vi", "vi"],
+    ["vi-vn", "vi"],
+    ["vietnamese", "vi"],
+    ["tiếng việt", "vi"],
+    ["越南语", "vi"]
   ]);
 
   function normalizeTargetLanguage(value, fallback = DEFAULT_TARGET_LANGUAGE) {
@@ -79,7 +85,7 @@ export const FuguangBrowserLanguage = (() => {
     const normalized = ASR_LANGUAGE_ALIASES.has(key)
       ? ASR_LANGUAGE_ALIASES.get(key)
       : key;
-    return normalized === DEFAULT_TARGET_LANGUAGE ? "zh" : normalized;
+    return normalized === "zh-CN" ? "zh" : normalized;
   }
 
   return {

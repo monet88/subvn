@@ -1,0 +1,26 @@
+# 06: PiP Stage (Document PiP & Canvas Fallback)
+
+**What to build:** Wire a **PiP Stage** action into the **Quick Control Panel** so viewers can pop the active video out into a floating always-on-top window with synchronized Vietnamese or bilingual subtitles styled with their active **Subtitle Preset**. Primary mode uses Document Picture-in-Picture with stream mirroring (`captureStream()`) to avoid disturbing host SPA player DOMs on Bilibili and Douyin; when unsupported or blocked, it falls back cleanly to canvas-composited Picture-in-Picture and surfaces a clear localized notice if cross-origin restrictions prevent canvas readback.
+
+**Blocked by:** 02 (Six Subtitle Presets, Center Lock & Cinema Dimmer), 05 (Player Control Anchor & Quick Control Panel (Alt+T))
+
+**Status:** resolved
+
+- [x] Clicking the **PiP Stage** button in the **Quick Control Panel** opens a Document Picture-in-Picture window when available, mirroring the active video via `captureStream()` without detaching or reparenting the host site's `<video>` node.
+- [x] The **PiP Stage** renders synchronized active cues from the current **Subtitle Track** using the shared **Subtitle Preset** style resolver and reflects live changes to **Subtitle Preset**, font size, opacity, and bilingual mode without closing or reopening PiP.
+- [x] The **PiP Stage** provides play/pause, seek bar, volume/mute, and close controls synchronized bidirectionally with the source video so closing PiP leaves host playback intact.
+- [x] When Document Picture-in-Picture or direct `captureStream()` mirroring is unavailable or fails, the controller falls back cleanly to a canvas-composited Picture-in-Picture stream painting video frames and styled subtitles; if cross-origin canvas readback throws a security error, it cleans up without disrupting main playback and shows a clear `VI | EN` notice in the **Quick Control Panel**.
+- [x] Closing the **PiP Stage**, navigating away, or reloading the extension stops all mirrored media tracks, animation frames, and event listeners cleanly.
+- [x] Seam 2 automated tests cover Document PiP open/cue-sync/preset-live-update/transport-sync/teardown, fallback to Canvas PiP, CORS-taint error recovery, and all existing tests pass (`npm test`).
+
+## Comments
+
+- Implemented 2026-12-03. New module `extension/src/content/pip-stage.js` (IIFE, injected on demand by the SW together with `subtitle-preset-resolver.js`; no static registration). Open trigger is message-only: the SW injects then sends `FUGUANG_OPEN_PIP_STAGE`; the module never self-opens on injection (race tested).
+- Mode selection: Document PiP (`documentPictureInPicture.requestWindow`) + successful `captureStream()` with a video track → `document`. Otherwise canvas-composited Video PiP (`canvas.captureStream(30)` → hidden `<video>` → `requestPictureInPicture()`), drawn via `requestVideoFrameCallback` (rAF fallback) so the PiP keeps updating while the tab is backgrounded. A tainted/cross-origin `captureStream()` throws SecurityError → fail fast with the VI|EN CORS notice relayed via the SW (`PIP_STAGE_NOTICE`) into the Quick Control Panel status line. A denied `requestWindow` (NotAllowedError, transient activation gone) falls through to canvas PiP.
+- Cues: transcript-first (`GET_PRELOAD_TRANSCRIPT` via `QUERY_PLAYER_STATE` jobId, mode-aware translated/source/bilingual), raw `GET_PRELOAD_VTT` fallback, else a localized "no subtitles" note. Style from the shared `resolveSubtitlePresetStyle`; live preset/font/opacity/mode changes apply via `chrome.storage.onChanged` (Document PiP) or a 1s opener-context poll (canvas PiP, no DOM to listen in). Line-height 1.38 and the 72% width constraint are preserved in both modes.
+- Transport (Document PiP only): play/pause, seek bar, time label, volume/mute, close — all wired to the source video; the source video is never detached, so host playback survives teardown. Canvas PiP uses native Video PiP controls; host-page pauses are never hijacked, only PiP-control pauses propagate.
+- Teardown: close button, PiP window `pagehide`, tab navigation, canvas-PiP exit (`leavepictureinpicture`) or PiP element removal → stops all mirrored tracks, cancels timers/rAF/video-frame callbacks, removes listeners, closes windows, unregisters the cleanup global (`__fuguangPipStageCleanup`).
+- Tests: `tests/extension/pip-stage.test.mjs` (8 tests: pure helpers `choosePipMode`/`parseVttCues`/`activeCueAt`/`cuesFromTranscript`, source-wiring assertions, SW injection contract, panel notice, no-self-open race). `message-contract.test.mjs` extended for `PIP_STAGE_NOTICE` (SW relay) and the pip-stage module. Full suite: 248 pass / 0 fail.
+- Not verified live in a real browser (Document PiP on real Bilibili/Douyin, transient-activation expiry, real taint behavior) — that belongs to the real-browser verification pass.
+
+- Post-review fix 2026-12-03: `captureStream()` failing for a non-taint reason (missing API, no video track, other exceptions) now still attempts the canvas-composited PiP fallback before giving up; only a SecurityError (cross-origin taint, which would also taint the canvas) short-circuits to the CORS notice. `openStage()` picks the mode through the pure `choosePipMode` helper (taint → `canvasDrawOk: false`); tests extended with wiring assertions.

@@ -1,10 +1,10 @@
 {
   "appName": {
-    "message": "Liusheng Subtitles - Gere e traduza legendas de vídeo com ASR e LLM",
+    "message": "SubVN - Gere e traduza legendas de vídeo com ASR e LLM",
     "description": "Título da Chrome Web Store e nome da extensão."
   },
   "appShortName": {
-    "message": "Liusheng Subtitles",
+    "message": "SubVN",
     "description": "Nome curto usado na barra de ferramentas do Chrome."
   },
   "appDescription": {
@@ -12,7 +12,7 @@
     "description": "Descrição curta exibida na Chrome Web Store e no gerenciamento de extensões."
   },
   "actionTitle": {
-    "message": "Liusheng Subtitles",
+    "message": "SubVN",
     "description": "Título da dica do botão da extensão."
   }
 }

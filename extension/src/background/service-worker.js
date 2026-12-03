@@ -2,12 +2,15 @@ import { FuguangBrowserAsrProvider } from "./browser-asr-provider.js";
 import { FuguangBrowserAsrPostprocess } from "./browser-asr-postprocess.js";
 import { FuguangBrowserAsrWorkflow } from "./browser-asr-workflow.js";
 import { FuguangBrowserLanguage } from "./browser-language.js";
+import { FuguangSiteAllowlist } from "./site-allowlist.js";
 import { FuguangBrowserMediaCandidates } from "./browser-media-candidates.js";
 import { FuguangBrowserModelProfiles } from "./browser-model-profiles.js";
 import { FuguangBrowserFunAsrProvider } from "./browser-funasr-provider.js";
+import { FuguangSoftCaptions } from "./soft-captions.js";
 import { FuguangBrowserTranslationPipeline } from "./browser-translation-pipeline.js";
 import { FuguangJobStore } from "./job-store.js";
 import { FuguangMediaHeaderRules } from "./media-header-rules.js";
+import { FuguangShortVideoMediaAdapter } from "./site-adapters/short-video-media-adapter.js";
 import { FuguangJobContract } from "../shared/job-contract.js";
 import { FuguangTaskRuntimeProtocol } from "../shared/task-runtime-protocol.js";
 
@@ -163,12 +166,23 @@ var reconcileMediaHeaderLeases = FuguangMediaHeaderRules.reconcileMediaHeaderLea
 var updateMediaHeaderLeaseDomains = FuguangMediaHeaderRules.updateMediaHeaderLeaseDomains;
 var updateMediaRequestHeaderRuleDomains = FuguangMediaHeaderRules.updateMediaRequestHeaderRuleDomains;
 var buildMediaHeaderRules = FuguangMediaHeaderRules.buildMediaHeaderRules;
+var isShortVideoCandidate = FuguangShortVideoMediaAdapter.isShortVideoCandidate;
+var shouldRetryShortVideoAfterExpiry = FuguangShortVideoMediaAdapter.shouldRetryShortVideoAfterExpiry;
+var shortVideoItemIdsForCandidate = FuguangShortVideoMediaAdapter.shortVideoItemIdsForCandidate;
+const SHORT_VIDEO_EXPIRED_RETRY_MESSAGE = "URL video đã hết hạn — đang lấy nguồn mới…";
+const SHORT_VIDEO_RETRY_POLL_INTERVAL_MS = 800;
+const SHORT_VIDEO_RETRY_POLL_ATTEMPTS = 3;
+const SHORT_VIDEO_RETRY_COOLDOWN_MS = 5 * 60 * 1000;
+var probeSoftCaptionCues = FuguangSoftCaptions.probeSoftCaptionCues;
+var languageIsVietnamese = FuguangSoftCaptions.languageIsVietnamese;
+var partitionCuesIntoChunks = FuguangSoftCaptions.partitionCuesIntoChunks;
 
 const MESSAGE = {
   GET_STATUS: "FUGUANG_GET_STATUS",
   GET_CANDIDATES: "FUGUANG_GET_CANDIDATES",
   ACTIVATE_PAGE: "FUGUANG_ACTIVATE_PAGE",
   START_PRELOAD_AUTO: "FUGUANG_START_PRELOAD_AUTO",
+  START_PRELOAD_FORCE_ASR: "FUGUANG_START_PRELOAD_FORCE_ASR",
   RETRY_PRELOAD: "FUGUANG_RETRY_PRELOAD",
   RETRY_PRELOAD_CHUNKS: "FUGUANG_RETRY_PRELOAD_CHUNKS",
   RERUN_ASR_PRELOAD: "FUGUANG_RERUN_ASR_PRELOAD",
@@ -182,6 +196,7 @@ const MESSAGE = {
   GET_PRELOAD_DIAGNOSTICS: "FUGUANG_GET_PRELOAD_DIAGNOSTICS",
   PAGE_MEDIA_FOUND: "FUGUANG_PAGE_MEDIA_FOUND",
   PAGE_CONTEXT_FOUND: "FUGUANG_PAGE_CONTEXT_FOUND",
+  PAGE_SOFT_CAPTIONS: "FUGUANG_PAGE_SOFT_CAPTIONS",
   ATTACH_VTT: "FUGUANG_ATTACH_VTT",
   ATTACH_VTT_TEXT: "FUGUANG_ATTACH_VTT_TEXT",
   DETACH_PRELOAD_VTT: "FUGUANG_DETACH_PRELOAD_VTT",
@@ -198,7 +213,18 @@ const MESSAGE = {
   OFFSCREEN_GET_ACTIVE_MEDIA_HEADER_LEASES: "FUGUANG_OFFSCREEN_GET_ACTIVE_MEDIA_HEADER_LEASES",
   UPDATE_MEDIA_HEADER_RULE_DOMAINS: "FUGUANG_UPDATE_MEDIA_HEADER_RULE_DOMAINS",
   SIDEPANEL_SUBSCRIBE: "FUGUANG_SIDEPANEL_SUBSCRIBE",
-  SIDEPANEL_JOB_CHANGED: "FUGUANG_SIDEPANEL_JOB_CHANGED"
+  SIDEPANEL_JOB_CHANGED: "FUGUANG_SIDEPANEL_JOB_CHANGED",
+  GET_ALLOWED_SITES: "FUGUANG_GET_ALLOWED_SITES",
+  SET_ALLOWED_SITE_ENABLED: "FUGUANG_SET_ALLOWED_SITE_ENABLED",
+  SET_CUSTOM_ALLOWED_SITE_ENABLED: "FUGUANG_SET_CUSTOM_ALLOWED_SITE_ENABLED",
+  ADD_CUSTOM_ALLOWED_SITE: "FUGUANG_ADD_CUSTOM_ALLOWED_SITE",
+  REMOVE_CUSTOM_ALLOWED_SITE: "FUGUANG_REMOVE_CUSTOM_ALLOWED_SITE",
+  ENABLE_CURRENT_SITE: "FUGUANG_ENABLE_CURRENT_SITE",
+  // Player Control Anchor & Quick Control Panel surface
+  QUERY_PLAYER_STATE: "FUGUANG_QUERY_PLAYER_STATE",
+  OPEN_MANAGEMENT_HUB: "FUGUANG_OPEN_MANAGEMENT_HUB",
+  OPEN_PIP_STAGE: "FUGUANG_OPEN_PIP_STAGE",
+  PIP_STAGE_NOTICE: "FUGUANG_PIP_STAGE_NOTICE"
 };
 const SIDEPANEL_STATUS_PORT_NAME = "fuguang-sidepanel-status-v1";
 const BROWSER_ABORT_ERROR_BRAND = Symbol("fuguang.browser.abort-error");
@@ -220,13 +246,50 @@ const WEB_FFMPEG_AUDIO_CACHE_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 const WEB_FFMPEG_AUDIO_CACHE_CLEANUP_INTERVAL_MINUTES = 60;
 const WEB_FFMPEG_AUDIO_CACHE_MIN_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 const BROWSER_JOB_LEDGER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SOFT_CAPTION_PROBE_WINDOW_MS = 2500;
+const SOFT_CAPTION_PROBE_POLL_MS = 250;
+// Probes older than this were captured for a previous page/video on SPA feeds.
+const SOFT_CAPTION_PROBE_MAX_AGE_MS = 10_000;
 const BROWSER_JOB_EXECUTION_LEASE_MS = 30_000;
 const BROWSER_JOB_EXECUTION_HEARTBEAT_MS = 10_000;
 const CAPTION_POSITION_STORAGE_KEY = "captionPosition";
+const OVERLAY_BRIDGE_SCRIPT_ID = "fuguang-overlay-bridge";
+const PAGE_SNIFFER_SCRIPT_ID = "fuguang-page-sniffer";
+// Player Control Anchor & Quick Control Panel surface
+const PLAYER_CONTROLS_SCRIPT_ID = "fuguang-player-controls";
+// The overlay resolves presets through subtitle-preset-resolver.js and dims through
+// cinema-dimmer.js; both must load before the overlay on every allowed page, not just
+// when activatePage injects manually.
+const OVERLAY_BRIDGE_SCRIPT_FILES = [
+  "src/content/subtitle-preset-resolver.js",
+  "src/content/cinema-dimmer.js",
+  "src/content/subtitle-overlay.js",
+  "src/content/media-bridge.js"
+];
+const PAGE_SNIFFER_SCRIPT_FILES = ["src/content/page-sniffer.js"];
+const PLAYER_CONTROLS_SCRIPT_FILES = ["src/content/player-controls.js"];
+// Only http(s) pages can receive content scripts; file:// local jobs go through the panel/offscreen instead.
+const ALLOWED_SITE_SCRIPT_REGISTRATIONS = [
+  {
+    id: OVERLAY_BRIDGE_SCRIPT_ID,
+    js: OVERLAY_BRIDGE_SCRIPT_FILES,
+    world: "ISOLATED"
+  },
+  {
+    id: PAGE_SNIFFER_SCRIPT_ID,
+    js: PAGE_SNIFFER_SCRIPT_FILES,
+    world: "MAIN"
+  },
+  {
+    id: PLAYER_CONTROLS_SCRIPT_ID,
+    js: PLAYER_CONTROLS_SCRIPT_FILES,
+    world: "ISOLATED"
+  }
+];
 const LEGACY_CAPTION_TOP_RATIO_KEY = "captionTopRatio";
 const DEFAULT_MODEL_SETTINGS = {
   sourceLanguage: "auto",
-  targetLanguage: "zh-CN",
+  targetLanguage: "vi",
   webFfmpegPerformance: "auto",
   asrWorkers: 1,
   translationWorkers: 3,
@@ -269,6 +332,9 @@ let browserJobLedgerMaintenancePromise = null;
 let browserVttAttachmentGeneration = Date.now() * 1000;
 
 const tabState = new Map();
+// Allowed-site host verdicts cached per tab; the webRequest listeners fire per request, so a full
+// settings load on each event would be too hot. Cleared on navigation and settings change.
+const tabAllowedHosts = new Map();
 // Discovered media lives in memory, but MV3 stops idle workers and pages do not re-report manifests they
 // already loaded. Each tab's candidate list is mirrored to session storage (memory only, extension-only) so
 // a restarted worker sees the same sources for the same page.
@@ -287,10 +353,18 @@ try {
 }
 migrateLegacyCaptionPosition();
 enableSidePanelAction();
+syncAllowedSiteContentScripts().catch(() => {});
 scheduleBrowserAudioCacheMaintenance();
 runMediaHeaderRuleRecovery({ force: true }).catch(() => {});
 browserJobRecoveryPromise = recoverBrowserJobIndex().catch(() => ({ recovered: 0 }));
 tabCandidateSnapshotRestorePromise = restoreTabCandidateSnapshots().catch(() => ({ restored: 0 }));
+
+chrome.storage.onChanged?.addListener?.((changes, areaName) => {
+  if (areaName === "local" && changes?.[FuguangSiteAllowlist.STORAGE_KEY]) {
+    tabAllowedHosts.clear();
+    syncAllowedSiteContentScripts().catch(() => {});
+  }
+});
 
 chrome.action.onClicked.addListener(tab => {
   if (!tab?.id) {
@@ -312,23 +386,30 @@ chrome.webRequest.onBeforeSendHeaders.addListener(
     if (isIgnoredMediaUrl(details.url)) {
       return;
     }
-    const classification = classifyUrl(details.url);
-    if (!classification) {
-      return;
-    }
-    addCandidate(details.tabId, {
-      url: details.url,
-      source: "request-headers",
-      kind: classification.kind,
-      ext: classification.ext,
-      requestId: details.requestId,
-      requestHeaders: requestHeadersById.get(details.requestId),
-      initiator: details.initiator || details.documentUrl || "",
-      requestType: details.type,
-      frameId: normalizeFrameId(details.frameId),
-      documentId: normalizeDocumentId(details.documentId),
-      seenAt: Date.now()
-    });
+    void mediaEventHostIsAllowed(details).then(allowed => {
+      if (!allowed) {
+        requestHeadersById.delete(details.requestId);
+        return;
+      }
+      // classifyUrl only runs for allowed hosts — the allowlist gate is the cheap filter.
+      const classification = classifyUrl(details.url);
+      if (!classification) {
+        return;
+      }
+      addCandidate(details.tabId, {
+        url: details.url,
+        source: "request-headers",
+        kind: classification.kind,
+        ext: classification.ext,
+        requestId: details.requestId,
+        requestHeaders: requestHeadersById.get(details.requestId),
+        initiator: details.initiator || details.documentUrl || "",
+        requestType: details.type,
+        frameId: normalizeFrameId(details.frameId),
+        documentId: normalizeDocumentId(details.documentId),
+        seenAt: Date.now()
+      });
+    }).catch(() => {});
   },
   { urls: ["<all_urls>"] },
   ["requestHeaders", "extraHeaders"]
@@ -342,22 +423,28 @@ chrome.webRequest.onBeforeRequest.addListener(
     if (isIgnoredMediaUrl(details.url)) {
       return;
     }
-    const classification = classifyUrl(details.url);
-    if (!classification) {
-      return;
-    }
-    addCandidate(details.tabId, {
-      url: details.url,
-      source: "request",
-      kind: classification.kind,
-      ext: classification.ext,
-      requestId: details.requestId,
-      initiator: details.initiator || details.documentUrl || "",
-      requestType: details.type,
-      frameId: normalizeFrameId(details.frameId),
-      documentId: normalizeDocumentId(details.documentId),
-      seenAt: Date.now()
-    });
+    void mediaEventHostIsAllowed(details).then(allowed => {
+      if (!allowed) {
+        return;
+      }
+      // classifyUrl only runs for allowed hosts — the allowlist gate is the cheap filter.
+      const classification = classifyUrl(details.url);
+      if (!classification) {
+        return;
+      }
+      addCandidate(details.tabId, {
+        url: details.url,
+        source: "request",
+        kind: classification.kind,
+        ext: classification.ext,
+        requestId: details.requestId,
+        initiator: details.initiator || details.documentUrl || "",
+        requestType: details.type,
+        frameId: normalizeFrameId(details.frameId),
+        documentId: normalizeDocumentId(details.documentId),
+        seenAt: Date.now()
+      });
+    }).catch(() => {});
   },
   { urls: ["<all_urls>"], types: ["media", "xmlhttprequest", "other"] }
 );
@@ -370,31 +457,37 @@ chrome.webRequest.onHeadersReceived.addListener(
     if (isIgnoredMediaUrl(details.url)) {
       return;
     }
-    const contentType = getHeader(details.responseHeaders, "content-type");
-    const classification = classifyUrl(details.url);
-    if (!contentType || (!classification && !isMediaContentType(contentType))) {
-      return;
-    }
-    if (!classification && isGenericBinaryContentType(contentType)) {
-      return;
-    }
-    const resolvedClassification = classification || { kind: inferKindFromContentType(contentType), ext: "" };
-    const responseHeaders = compactResponseHeaders(details.responseHeaders);
-    addCandidate(details.tabId, {
-      url: details.url,
-      source: "response",
-      kind: resolvedClassification.kind,
-      ext: resolvedClassification.ext,
-      requestId: details.requestId,
-      contentType,
-      responseHeaders,
-      requestHeaders: requestHeadersById.get(details.requestId),
-      initiator: details.initiator || details.documentUrl || "",
-      requestType: details.type,
-      frameId: normalizeFrameId(details.frameId),
-      documentId: normalizeDocumentId(details.documentId),
-      seenAt: Date.now()
-    });
+    void mediaEventHostIsAllowed(details).then(allowed => {
+      if (!allowed) {
+        return;
+      }
+      // classifyUrl only runs for allowed hosts — the allowlist gate is the cheap filter.
+      const contentType = getHeader(details.responseHeaders, "content-type");
+      const classification = classifyUrl(details.url);
+      if (!contentType || (!classification && !isMediaContentType(contentType))) {
+        return;
+      }
+      if (!classification && isGenericBinaryContentType(contentType)) {
+        return;
+      }
+      const resolvedClassification = classification || { kind: inferKindFromContentType(contentType), ext: "" };
+      const responseHeaders = compactResponseHeaders(details.responseHeaders);
+      addCandidate(details.tabId, {
+        url: details.url,
+        source: "response",
+        kind: resolvedClassification.kind,
+        ext: resolvedClassification.ext,
+        requestId: details.requestId,
+        contentType,
+        responseHeaders,
+        requestHeaders: requestHeadersById.get(details.requestId),
+        initiator: details.initiator || details.documentUrl || "",
+        requestType: details.type,
+        frameId: normalizeFrameId(details.frameId),
+        documentId: normalizeDocumentId(details.documentId),
+        seenAt: Date.now()
+      });
+    }).catch(() => {});
   },
   { urls: ["<all_urls>"], types: ["media", "xmlhttprequest", "other"] },
   ["responseHeaders"]
@@ -541,6 +634,7 @@ async function settleSavedSnapshotAfterUnknownNavigation(tabId, url, generation)
 
 chrome.tabs.onRemoved.addListener(tabId => {
   tabState.delete(tabId);
+  tabAllowedHosts.delete(tabId);
   forgetTabCandidateSnapshot(tabId);
   for (const key of [...frameNavigationUrls.keys()]) {
     if (key.startsWith(`${tabId}:`)) {
@@ -550,6 +644,7 @@ chrome.tabs.onRemoved.addListener(tabId => {
 });
 
 async function clearTopLevelNavigationState(tabId, { detachSubtitles = false, keepSnapshot = false } = {}) {
+  tabAllowedHosts.delete(tabId);
   const state = tabState.get(tabId);
   if (state) {
     invalidateManualVttAttachment(state);
@@ -647,7 +742,9 @@ async function handleMessage(message, sender) {
       await activatePage(message.tabId);
       return {};
     case MESSAGE.START_PRELOAD_AUTO:
-      return startBestPreload(message.tabId, message.candidate);
+      return startBestPreload(await resolveStartPreloadTabId(message, sender), message.candidate);
+    case MESSAGE.START_PRELOAD_FORCE_ASR:
+      return startBestPreload(await resolveStartPreloadTabId(message, sender), message.candidate, { forceAsr: true });
     case MESSAGE.RETRY_PRELOAD:
       return retryPreload(message.tabId);
     case MESSAGE.RETRY_PRELOAD_CHUNKS:
@@ -689,10 +786,13 @@ async function handleMessage(message, sender) {
     case MESSAGE.SEEK_MEDIA:
       return seekMedia(message.tabId, message.time);
     case MESSAGE.PAGE_MEDIA_FOUND:
-      addPageMediaCandidate(sender.tab?.id, message.media, sender.frameId, sender.documentId);
+      await addPageMediaCandidate(sender.tab?.id, message.media, sender.frameId, sender.documentId);
       return {};
     case MESSAGE.PAGE_CONTEXT_FOUND:
       updateTabContext(sender.tab?.id, message.context, sender.frameId, sender.documentId);
+      return {};
+    case MESSAGE.PAGE_SOFT_CAPTIONS:
+      updateTabSoftCaptionProbe(sender.tab?.id, message.softCaptions);
       return {};
     case MESSAGE.OFFSCREEN_WEB_FFMPEG_PROGRESS:
       return applyOffscreenWebFfmpegProgress(message);
@@ -707,6 +807,35 @@ async function handleMessage(message, sender) {
         return updateMediaHeaderLeaseDomains(message.mediaHeaderLease, message.urls || []);
       }
       return updateMediaRequestHeaderRuleDomains(message.jobId, message.urls || []);
+    case MESSAGE.GET_ALLOWED_SITES:
+      return getAllowedSites(message.tabId);
+    case MESSAGE.SET_ALLOWED_SITE_ENABLED:
+      return setAllowedSiteEnabled(message.siteId, message.enabled);
+    case MESSAGE.SET_CUSTOM_ALLOWED_SITE_ENABLED:
+      return setCustomAllowedSiteEnabled(message.siteId, message.enabled);
+    case MESSAGE.ADD_CUSTOM_ALLOWED_SITE:
+      return addCustomAllowedSite(message.text);
+    case MESSAGE.REMOVE_CUSTOM_ALLOWED_SITE:
+      return removeCustomAllowedSite(message.siteId);
+    case MESSAGE.ENABLE_CURRENT_SITE:
+      return enableCurrentSite(message.tabId);
+    // Player Control Anchor & Quick Control Panel surface
+    case MESSAGE.QUERY_PLAYER_STATE:
+      return queryPlayerState(resolveSenderTabId(message, sender));
+    case MESSAGE.OPEN_MANAGEMENT_HUB:
+      return openSidePanel(resolveSenderTabId(message, sender));
+    case MESSAGE.OPEN_PIP_STAGE:
+      return openPipStage(resolveSenderTabId(message, sender));
+    case MESSAGE.PIP_STAGE_NOTICE:
+      // The pip-stage content script cannot reach the player-controls script directly:
+      // relay the localized notice to the sender tab's panel.
+      if (sender?.tab?.id !== undefined) {
+        await chrome.tabs.sendMessage(sender.tab.id, {
+          type: MESSAGE.PIP_STAGE_NOTICE,
+          notice: message.notice
+        }).catch(() => {});
+      }
+      return {};
     case FuguangTaskRuntimeProtocol.MESSAGE.PROCESS_JOB_CHUNK:
       return processOffscreenBrowserJobChunk(message);
     case FuguangTaskRuntimeProtocol.MESSAGE.GET_JOB_WORK:
@@ -787,8 +916,10 @@ async function activatePage(tabId) {
   if (!tabId) {
     throw new Error("没有可用的当前标签页。");
   }
-  await injectPageScript(tabId, ["src/content/subtitle-overlay.js"], { allFrames: true });
+  await injectPageScript(tabId, ["src/content/subtitle-preset-resolver.js", "src/content/cinema-dimmer.js", "src/content/subtitle-overlay.js"], { allFrames: true });
   await injectPageScript(tabId, ["src/content/media-bridge.js"], { allFrames: true });
+  // Player Control Anchor & Quick Control Panel surface
+  await injectPageScript(tabId, ["src/content/player-controls.js"], { allFrames: true });
   // Site API probes in the sniffer use the user's site session, so they only start once the user opens the
   // extension on this page. The flag is consumed by the sniffer injection that follows.
   await injectPageScript(tabId, null, {
@@ -874,7 +1005,7 @@ function canUseWebFfmpegExtraction(candidate) {
   );
 }
 
-async function startPreload(tabId, candidate) {
+async function startPreload(tabId, candidate, options = {}) {
   if (!candidate?.url) {
     throw new Error("请先选择一个媒体源。");
   }
@@ -907,6 +1038,12 @@ async function startPreload(tabId, candidate) {
   clearPreloadSubtitleSuppression(tabId);
   await detachPreloadVtt(tabId);
   const metadata = buildPreloadMetadata(preloadCandidate, state, pageUrl);
+  if (!options.forceAsr) {
+    const softStart = await startSoftCaptionPreload(tabId, candidate, state, pageUrl, metadata, modelConfig);
+    if (softStart) {
+      return softStart;
+    }
+  }
   const payload = await startBrowserPreload(tabId, {
     ...preloadCandidate,
     pageUrl,
@@ -923,13 +1060,13 @@ async function startPreload(tabId, candidate) {
   return { preload: payload.status || "queued", job: payload.job, result: payload.result };
 }
 
-async function startBestPreload(tabId, selectedCandidate = null) {
+async function startBestPreload(tabId, selectedCandidate = null, options = {}) {
   await refreshTabInfo(tabId);
   const candidate = selectedCandidate?.url ? selectedCandidate : getDisplayCandidates(tabId)[0];
   if (!candidate) {
     throw new Error("还没有发现可抽取的媒体源。请先播放或刷新页面后重试。");
   }
-  return startPreload(tabId, candidate);
+  return startPreload(tabId, candidate, options);
 }
 
 async function startBrowserPreload(tabId, candidate, metadata, modelConfig) {
@@ -1019,16 +1156,278 @@ async function startBrowserPreload(tabId, candidate, metadata, modelConfig) {
   return { status: "running", job };
 }
 
+// Soft-caption-first acquisition (ADR-0003): probe tab state for platform captions
+// before audio extraction. Returns null when no usable track appears in the probe
+// window so the caller falls through to the normal extraction+ASR flow unchanged.
+async function startSoftCaptionPreload(tabId, candidate, state, pageUrl, metadata, modelConfig) {
+  const probe = await waitForSoftCaptionProbe(tabId);
+  if (!probe) {
+    return null;
+  }
+  const probeResult = probe.result;
+  const pageIdentity = pageUrl || probe.href || state.context?.href || "";
+  if (languageIsVietnamese(probeResult.language) &&
+      modelConfig.targetLanguage === "vi" &&
+      normalizeAsrLanguage(modelConfig.asr?.language) === "") {
+    return createVietnameseSoftCaptionJob(tabId, candidate, metadata, modelConfig, probeResult, pageIdentity);
+  }
+  return createSoftCaptionTranslationJob(tabId, candidate, metadata, modelConfig, probeResult, pageIdentity);
+}
+
+async function waitForSoftCaptionProbe(tabId) {
+  const deadline = Date.now() + SOFT_CAPTION_PROBE_WINDOW_MS;
+  while (Date.now() < deadline) {
+    const probe = readCurrentSoftCaptionProbe(tabId);
+    if (probe) {
+      return probe;
+    }
+    await new Promise(resolve => setTimeout(resolve, SOFT_CAPTION_PROBE_POLL_MS));
+  }
+  return readCurrentSoftCaptionProbe(tabId);
+}
+
+function readCurrentSoftCaptionProbe(tabId) {
+  const state = getState(tabId);
+  const probe = state.softCaptionProbe;
+  if (!probe || Array.isArray(probe.payloads) === false) {
+    return null;
+  }
+  // SPA feeds reuse the tab state: a probe captured for a previous video must not be
+  // consumed for the current page. Accept only a fresh probe matching this page identity.
+  const currentPage = state.page?.url || state.context?.href || "";
+  if (probe.receivedAt && Date.now() - probe.receivedAt > SOFT_CAPTION_PROBE_MAX_AGE_MS) {
+    return null;
+  }
+  if (currentPage && !browserPageIdentitiesMatch(probe.href || "", currentPage)) {
+    return null;
+  }
+  const payloads = probe.payloads.filter(item => Array.isArray(item?.cues) && item.cues.length);
+  if (!payloads.length) {
+    return null;
+  }
+  const result = probeSoftCaptionCues({ payloads });
+  if (!result.ok || !result.cues.length) {
+    return null;
+  }
+  return { result, href: probe.href || "" };
+}
+
+function createVietnameseSoftCaptionJob(tabId, candidate, metadata, modelConfig, probeResult, pageIdentity) {
+  const chunks = partitionCuesIntoChunks(probeResult.cues, modelConfig.chunkSeconds);
+  const jobId = createDurableJobId();
+  const runToken = createDurableRunToken();
+  const job = createSoftCaptionJobShell(jobId, runToken, candidate, metadata, modelConfig, probeResult, pageIdentity, chunks.length);
+  job.status = "running";
+  job.stage = "completed";
+  job.extract = {
+    ...job.extract,
+    status: "completed",
+    progress: 100,
+    phase: "completed",
+    message: "Phụ đề gốc tiếng Việt đã có sẵn — đã gắn trực tiếp."
+  };
+  job.translation = {
+    ...job.translation,
+    status: "completed",
+    targetLanguage: "vi",
+    chunkStatuses: chunks.map(chunk => ({
+      ...createChunkStatus(chunk.index, "completed"),
+      status: "Phụ đề gốc tiếng Việt",
+      sourceCount: chunk.segments.length,
+      translatedCount: chunk.segments.length,
+      message: "Phụ đề gốc tiếng Việt đã có sẵn — đã gắn trực tiếp."
+    }))
+  };
+  const record = createSoftCaptionRecord(tabId, candidate, metadata, modelConfig, job, runToken, chunks, probeResult);
+  publishBrowserSubtitle(record);
+  finalizeSoftCaptionRecord(record, { message: "" });
+  attachBrowserJobVttIfReady(record).catch(() => {});
+  return { status: record.job.status, job: record.job };
+}
+
+async function createSoftCaptionTranslationJob(tabId, candidate, metadata, modelConfig, probeResult, pageIdentity) {
+  const chunks = partitionCuesIntoChunks(probeResult.cues, modelConfig.chunkSeconds);
+  const jobId = createDurableJobId();
+  const runToken = createDurableRunToken();
+  const job = createSoftCaptionJobShell(jobId, runToken, candidate, metadata, modelConfig, probeResult, pageIdentity, chunks.length);
+  job.status = "running";
+  job.stage = "retry_translation";
+  job.translation.chunkStatuses = chunks.map(chunk => ({
+    ...createChunkStatus(chunk.index, "asr_done"),
+    status: "Bản gốc đã sẵn sàng",
+    sourceCount: chunk.segments.length,
+    translatedCount: 0,
+    message: "Phụ đề nền tảng đã nhận — chờ dịch"
+  }));
+  const record = createSoftCaptionRecord(tabId, candidate, metadata, modelConfig, job, runToken, chunks, probeResult);
+  publishBrowserSubtitle(record);
+  return retryBrowserTranslationOnly(record, chunks.map(chunk => chunk.index), { failedOnly: false, resetAttempts: true });
+}
+
+function createSoftCaptionJobShell(jobId, runToken, candidate, metadata, modelConfig, probeResult, pageIdentity, chunkCount) {
+  const pageUrl = metadata.pageUrl || pageIdentity || "";
+  const sourceUrl = pageUrl || probeResult.href || candidate.url || "";
+  return {
+    id: jobId,
+    runToken,
+    pipeline: "soft-caption",
+    status: "queued",
+    stage: "queued",
+    source: sourceUrl,
+    sourceUrl,
+    originalSourceUrl: sourceUrl,
+    metadata: {
+      ...metadata,
+      pageUrl,
+      sourceUrl,
+      executionSourceUrl: sourceUrl,
+      originalSourceUrl: sourceUrl,
+      softCaption: {
+        platform: probeResult.platform,
+        source: probeResult.source,
+        language: probeResult.language
+      }
+    },
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    extract: {
+      status: "completed",
+      progress: 100,
+      phase: "completed",
+      message: "Dùng phụ đề nền tảng, bỏ qua tách âm thanh và ASR.",
+      chunkCount: 0,
+      availableSeconds: Math.max(0, ...probeResult.cues.map(cue => Number(cue.end) || 0)),
+      duration: metadata.duration || Math.max(0, ...probeResult.cues.map(cue => Number(cue.end) || 0)),
+      chunkSeconds: modelConfig.chunkSeconds,
+      asrChunkSeconds: 0,
+      bitrate: "",
+      elapsedSeconds: 0
+    },
+    translation: {
+      status: "running",
+      targetLanguage: modelConfig.targetLanguage,
+      chunkCount: chunkCount,
+      chunksTotal: chunkCount,
+      chunksDone: 0,
+      chunksFailed: 0,
+      chunksAsr: 0,
+      chunksTranslating: 0,
+      chunkStatuses: [],
+      segmentCount: 0,
+      sourceSegments: probeResult.cues.length,
+      translatedSegments: 0,
+      asrWorkers: 0,
+      translationWorkers: modelConfig.workers,
+      workers: modelConfig.workers
+    }
+  };
+}
+
+function createSoftCaptionRecord(tabId, candidate, metadata, modelConfig, job, runToken, chunks, probeResult) {
+  const sourceSegmentsByChunk = new Map(
+    chunks.map(chunk => [chunk.index, normalizeBrowserSourceSegmentsForTranslation(chunk.segments, chunk.index)])
+  );
+  const record = {
+    tabId,
+    runToken,
+    candidate: {
+      url: job.metadata.sourceUrl,
+      title: metadata.title || "",
+      pageUrl: job.metadata.pageUrl
+    },
+    selectedCandidate: candidate,
+    presentationBinding: createBrowserPresentationBinding(tabId, candidate, job.metadata.pageUrl),
+    metadata: job.metadata,
+    modelConfig,
+    job,
+    startedAt: Date.now(),
+    cancelled: false,
+    abortController: new AbortController(),
+    sourceSegmentsByChunk,
+    translatedSegmentsByChunk: new Map(),
+    browserAsrDiagnosticsByChunk: new Map(),
+    audioChunks: [],
+    pipeline: "soft-caption"
+  };
+  browserPreloadJobs.set(job.id, record);
+  publishBrowserPreloadJob(record);
+  return record;
+}
+
+function finalizeSoftCaptionRecord(record, { message }) {
+  record.job.status = "completed";
+  record.job.stage = message ? "completed_with_warnings" : "completed";
+  record.job.translation.status = record.job.stage;
+  record.job.error = message || "";
+  record.job.extract.elapsedSeconds = elapsedSeconds(record.startedAt);
+  publishBrowserPreloadJob(record);
+}
+
 function failBrowserPreloadJob(record, error) {
   if (!isCurrentBrowserPreloadRecord(record) || isBrowserJobCancelled(record)) {
     return;
   }
+  // Expired signed feed URLs (HTTP 403/410) get exactly one fresh re-query. The per-record
+  // flag keeps the retry itself from re-entering; the tab-level timestamp keeps the retry's
+  // NEW record from chaining another retry when URLs keep expiring (5-minute window).
+  const retrying = !record.shortVideoRetried &&
+    shouldRetryShortVideoAfterExpiry(error, record.candidate) &&
+    !(getState(record.tabId).shortVideoRetryUsedAt &&
+      Date.now() - getState(record.tabId).shortVideoRetryUsedAt < SHORT_VIDEO_RETRY_COOLDOWN_MS);
+  if (retrying) {
+    record.shortVideoRetried = true;
+  }
   record.job.status = "failed";
   record.job.stage = "failed";
-  record.job.error = error.message || String(error);
+  record.job.error = retrying ? SHORT_VIDEO_EXPIRED_RETRY_MESSAGE : (error.message || String(error));
   record.job.extract.elapsedSeconds = elapsedSeconds(record.startedAt);
   releaseLocalBrowserExecutionLease(record).catch(() => {});
   publishBrowserPreloadJob(record);
+  if (retrying) {
+    maybeRetryShortVideoAfterExpiry(record, error).catch(() => {});
+  }
+}
+
+async function maybeRetryShortVideoAfterExpiry(record, error) {
+  const tabId = record?.tabId;
+  if (!tabId || !isCurrentBrowserPreloadRecord(record) || isBrowserJobCancelled(record)) {
+    return;
+  }
+  const staleIds = shortVideoItemIdsForCandidate(record.candidate);
+  if (!staleIds.length) {
+    return;
+  }
+  const state = getState(tabId);
+  state.shortVideoRetryUsedAt = Date.now();
+  state.candidates = [];
+  state.candidateFingerprints = new Set();
+  state.lastPreloadCandidate = null;
+  await injectPageScript(tabId, ["src/content/page-sniffer.js"], { allFrames: true, world: "MAIN" }).catch(() => null);
+  try {
+    for (let attempt = 0; attempt < SHORT_VIDEO_RETRY_POLL_ATTEMPTS; attempt += 1) {
+      await waitShortVideoRetryPoll();
+      if (!isCurrentBrowserPreloadRecord(record) || isBrowserJobCancelled(record)) {
+        return;
+      }
+      const fresh = getDisplayCandidates(tabId).find(candidate =>
+        shortVideoItemIdsForCandidate(candidate).some(id => staleIds.includes(id)));
+      if (fresh) {
+        // The failed run still holds the submit lock; the retry owns the tab now.
+        state.preloadStartLockUntil = 0;
+        await startPreload(tabId, fresh);
+        return;
+      }
+    }
+  } catch {
+    // Fall through and surface the original expiry error.
+  }
+  // No fresh source appeared: restore the real failure instead of the re-query status.
+  record.job.error = error?.message || String(error);
+  publishBrowserPreloadJob(record);
+}
+
+function waitShortVideoRetryPoll() {
+  return new Promise(resolve => setTimeout(resolve, SHORT_VIDEO_RETRY_POLL_INTERVAL_MS));
 }
 
 function resolveAudioSourceExecutionCandidate(candidate = {}) {
@@ -3237,7 +3636,7 @@ async function attachBrowserJobVttIfReady(record, job = record?.job) {
   const response = await sendBrowserJobVttToBoundMedia(record, {
     type: MESSAGE.ATTACH_VTT,
     vtt: attachment.vtt,
-    label: "流声字幕",
+    label: "SubVN",
     signature,
     origin: "job-automatic",
     jobId,
@@ -3433,7 +3832,7 @@ function normalizeBrowserPageIdentity(rawUrl) {
 }
 
 function normalizeBilibiliBrowserPageIdentity(url) {
-  if (!/(^|\.)bilibili\.com$/i.test(url.hostname)) {
+  if (!/(^|\.)bilibili\.(?:com|tv)$/i.test(url.hostname)) {
     return;
   }
   const match = url.pathname.match(/^\/video\/([A-Za-z0-9_-]+)\/?$/);
@@ -6146,6 +6545,18 @@ async function rerunAsrPreload(tabId, chunkIndexes = [], options = {}) {
   if (!browserRecord) {
     throw new Error("后台任务状态已过期，不能复用音频重新 ASR。请重新抽取。");
   }
+  // A soft-caption job has no audio cache to rerun on; Story 14's main case is exactly
+  // "platform captions are bad, force a full ASR pass", so start a fresh force-ASR job.
+  // The candidate stays null so startBestPreload picks the tab's current media candidate;
+  // the existing start flow already detaches the old soft captions.
+  if (browserRecord.pipeline === "soft-caption" ||
+      ((!Array.isArray(browserRecord.audioChunks) || !browserRecord.audioChunks.length) &&
+        browserRecord.metadata?.softCaption)) {
+    // Stop the old soft-caption run first so its late VTT attach cannot overwrite the
+    // fresh ASR job's subtitles on the same tab.
+    supersedeBrowserPreloadRecord(browserRecord, "Đã yêu cầu chạy lại ASR.");
+    return startBestPreload(tabId, null, { forceAsr: true });
+  }
   await refreshBrowserTranslationModelConfig(browserRecord, { ...options, refreshAsrLanguage: true });
   return rerunBrowserAsrFromAudio(browserRecord, chunkIndexes);
 }
@@ -8062,7 +8473,7 @@ async function attachVttText(tabId, vtt, options = {}) {
     const response = await sendMessageToMediaFrame(tabId, {
       type: MESSAGE.ATTACH_VTT,
       vtt,
-      label: "流声字幕",
+      label: "SubVN",
       signature,
       origin,
       jobId,
@@ -8952,7 +9363,7 @@ async function ensureSubtitleOverlay(tabId) {
     state.subtitleOverlayInjectedAt = now;
     return;
   }
-  await injectPageScript(tabId, ["src/content/subtitle-overlay.js"], { allFrames: true }).catch(() => {});
+  await injectPageScript(tabId, ["src/content/subtitle-preset-resolver.js", "src/content/cinema-dimmer.js", "src/content/subtitle-overlay.js"], { allFrames: true }).catch(() => {});
   state.subtitleOverlayInjectedAt = now;
 }
 
@@ -8993,11 +9404,334 @@ async function openSidePanel(tabId) {
   return {};
 }
 
+// PiP Stage: inject the resolver + controller on demand (PiP is user-triggered, so the
+// per-tab injection surface stays small), then fire the open trigger. The content script
+// replies synchronously; the actual documentPictureInPicture request continues in the page.
+async function openPipStage(tabId) {
+  if (!Number.isInteger(Number(tabId)) || Number(tabId) < 0) {
+    throw new Error("Tab hiện tại không hỗ trợ PiP Stage.");
+  }
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    injectImmediately: true,
+    files: ["src/content/subtitle-preset-resolver.js", "src/content/pip-stage.js"]
+  });
+  await chrome.tabs.sendMessage(tabId, { type: MESSAGE.OPEN_PIP_STAGE }).catch(() => null);
+  return {};
+}
+
 function enableSidePanelAction() {
   if (!chrome.sidePanel?.setPanelBehavior) {
     return;
   }
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+}
+
+// Mirrors the removed static manifest content_scripts onto exactly the hosts the allowlist enables.
+// Chrome throws on an empty matches array, so zero enabled sites means "unregister, not register".
+async function syncAllowedSiteContentScripts() {
+  if (!chrome.scripting?.getRegisteredContentScripts) {
+    return [];
+  }
+  const settings = await FuguangSiteAllowlist.loadSettings();
+  const matches = FuguangSiteAllowlist.toMatchPatterns(settings);
+  const registered = await chrome.scripting.getRegisteredContentScripts().catch(() => []);
+  const wanted = matches.length ? ALLOWED_SITE_SCRIPT_REGISTRATIONS : [];
+  // A registration whose matches no longer match the settings must be refreshed, not kept: unregister
+  // then re-register below (Chrome has no update for persistAcrossSessions registrations).
+  const staleIds = registered
+    .filter(script => {
+      const own = ALLOWED_SITE_SCRIPT_REGISTRATIONS.find(reg => reg.id === script.id);
+      if (!own) {
+        return false;
+      }
+      return !wanted.some(want => want.id === own.id) ||
+        JSON.stringify(script.matches || []) !== JSON.stringify(matches);
+    })
+    .map(script => script.id);
+  if (staleIds.length) {
+    await chrome.scripting.unregisterContentScripts({ ids: staleIds }).catch(() => {});
+  }
+  if (!wanted.length) {
+    return [];
+  }
+  const missing = wanted.filter(own => !registered.some(script => script.id === own.id) || staleIds.includes(own.id));
+  if (missing.length) {
+    await chrome.scripting.registerContentScripts(missing.map(own => ({
+      id: own.id,
+      matches,
+      js: own.js,
+      world: own.world,
+      runAt: "document_start",
+      allFrames: true,
+      persistAcrossSessions: true
+    }))).catch(() => {});
+  }
+  return chrome.scripting.getRegisteredContentScripts().catch(() => []);
+}
+
+function hostFromUrl(rawUrl) {
+  try {
+    const host = new URL(String(rawUrl || "")).hostname.toLowerCase().replace(/\.$/, "");
+    return host || "";
+  } catch {
+    return "";
+  }
+}
+
+async function getAllowedSites(tabId) {
+  const settings = await FuguangSiteAllowlist.loadSettings();
+  const tab = tabId ? await chrome.tabs.get(tabId).catch(() => null) : null;
+  const host = hostFromUrl(tab?.url || "");
+  const builtinSite = host
+    ? FuguangSiteAllowlist.BUILTIN_SITES.find(site => site.domains.some(domain => FuguangSiteAllowlist.hostMatchesRule(host, domain)))
+    : null;
+  return {
+    settings: {
+      allowedSiteIds: settings.allowedSiteIds,
+      customAllowedSites: settings.customAllowedSites
+    },
+    builtInSites: FuguangSiteAllowlist.BUILTIN_SITES,
+    activeTab: {
+      tabId: tab?.id ?? null,
+      url: tab?.url || "",
+      host,
+      allowed: host ? FuguangSiteAllowlist.isHostAllowed(host, settings) : false,
+      siteId: builtinSite?.id || null
+    }
+  };
+}
+
+async function persistAllowedSiteSettings(settings) {
+  await FuguangSiteAllowlist.saveSettings(settings);
+  // The storage.onChanged listener also fires for this write; tabAllowedHosts is cleared there.
+  return syncAllowedSiteContentScripts();
+}
+
+async function setAllowedSiteEnabled(siteId, enabled) {
+  const settings = await FuguangSiteAllowlist.loadSettings();
+  if (!FuguangSiteAllowlist.isBuiltinSiteId(siteId)) {
+    throw new Error("Unknown built-in allowed site id.");
+  }
+  const wanted = Boolean(enabled);
+  const next = {
+    ...settings,
+    allowedSiteIds: wanted
+      ? [...new Set([...settings.allowedSiteIds, siteId])]
+      : settings.allowedSiteIds.filter(id => id !== siteId)
+  };
+  await persistAllowedSiteSettings(next);
+  return {};
+}
+
+async function setCustomAllowedSiteEnabled(siteId, enabled) {
+  const settings = await FuguangSiteAllowlist.loadSettings();
+  const entry = settings.customAllowedSites.find(item => item.id === siteId);
+  if (!entry) {
+    throw new Error("Unknown custom allowed site id.");
+  }
+  await persistAllowedSiteSettings({
+    ...settings,
+    customAllowedSites: settings.customAllowedSites.map(item =>
+      item.id === siteId ? { ...item, enabled: Boolean(enabled) } : item)
+  });
+  return {};
+}
+
+async function removeCustomAllowedSite(siteId) {
+  const settings = await FuguangSiteAllowlist.loadSettings();
+  await persistAllowedSiteSettings({
+    ...settings,
+    customAllowedSites: settings.customAllowedSites.filter(item => item.id !== siteId)
+  });
+  return {};
+}
+
+async function addCustomAllowedSite(text) {
+  const parsed = FuguangSiteAllowlist.parseCustomSiteInput(text);
+  if (!parsed.ok) {
+    throw new Error(`invalid-custom-site:${parsed.reason}`);
+  }
+  const settings = await FuguangSiteAllowlist.loadSettings();
+  if (parsed.builtinSiteId) {
+    if (!settings.allowedSiteIds.includes(parsed.builtinSiteId)) {
+      await persistAllowedSiteSettings({
+        ...settings,
+        allowedSiteIds: [...settings.allowedSiteIds, parsed.builtinSiteId]
+      });
+    }
+    return { builtinSiteId: parsed.builtinSiteId };
+  }
+  const dedupe = FuguangSiteAllowlist.dedupeCustomDomain(settings, parsed.domain);
+  if (dedupe?.kind === "builtin") {
+    throw new Error(`invalid-custom-site:duplicate`);
+  }
+  if (dedupe?.kind === "existing") {
+    const existing = settings.customAllowedSites.find(entry => entry.id === dedupe.siteId);
+    if (existing && !existing.enabled) {
+      await persistAllowedSiteSettings({
+        ...settings,
+        customAllowedSites: settings.customAllowedSites.map(entry =>
+          entry.id === existing.id ? { ...entry, enabled: true } : entry)
+      });
+    }
+    return { siteId: dedupe.siteId };
+  }
+  const entry = {
+    id: `custom:${parsed.domain}:${Date.now().toString(36)}`,
+    domain: parsed.domain,
+    enabled: true
+  };
+  await persistAllowedSiteSettings({
+    ...settings,
+    customAllowedSites: [...settings.customAllowedSites, entry]
+  });
+  return { siteId: entry.id };
+}
+
+// One-click enable for the tab the user is viewing: adds the domain if needed, registers scripts,
+// and injects immediately so no manual reload is required.
+async function enableCurrentSite(tabId) {
+  const tab = tabId ? await chrome.tabs.get(tabId).catch(() => null) : null;
+  const host = hostFromUrl(tab?.url || "");
+  if (!host || !/^https?:/i.test(tab?.url || "")) {
+    throw new Error("no-activatable-tab");
+  }
+  const settings = await FuguangSiteAllowlist.loadSettings();
+  const parsed = FuguangSiteAllowlist.parseCustomSiteInput(`https://${host}`);
+  let siteId = null;
+  if (parsed.ok && parsed.builtinSiteId) {
+    siteId = parsed.builtinSiteId;
+    if (!settings.allowedSiteIds.includes(siteId)) {
+      await persistAllowedSiteSettings({
+        ...settings,
+        allowedSiteIds: [...settings.allowedSiteIds, siteId]
+      });
+    }
+  } else {
+    const dedupe = FuguangSiteAllowlist.dedupeCustomDomain(settings, host);
+    if (dedupe?.kind === "builtin") {
+      siteId = dedupe.siteId;
+      if (!settings.allowedSiteIds.includes(siteId)) {
+        await persistAllowedSiteSettings({
+          ...settings,
+          allowedSiteIds: [...settings.allowedSiteIds, siteId]
+        });
+      }
+    } else if (dedupe?.kind === "existing") {
+      siteId = dedupe.siteId;
+      const existing = settings.customAllowedSites.find(entry => entry.id === siteId);
+      if (existing && !existing.enabled) {
+        await persistAllowedSiteSettings({
+          ...settings,
+          customAllowedSites: settings.customAllowedSites.map(entry =>
+            entry.id === siteId ? { ...entry, enabled: true } : entry)
+        });
+      }
+    } else {
+      const entry = {
+        id: `custom:${host}:${Date.now().toString(36)}`,
+        domain: host,
+        enabled: true
+      };
+      siteId = entry.id;
+      await persistAllowedSiteSettings({
+        ...settings,
+        customAllowedSites: [...settings.customAllowedSites, entry]
+      });
+    }
+  }
+  tabAllowedHosts.set(tabId, true);
+  await activatePage(tabId);
+  return { siteId };
+}
+
+// Player Control Anchor & Quick Control Panel surface: a lightweight status snapshot without
+// triggering extraction, injection or any other side effect the full getStatus refresh performs.
+// Content-script senders cannot call chrome.tabs, so an absent message.tabId resolves from
+// sender.tab; an explicit tabId (side panel) still wins.
+function resolveSenderTabId(message, sender) {
+  const explicit = Number(message?.tabId);
+  if (Number.isInteger(explicit) && explicit >= 0) {
+    return explicit;
+  }
+  const senderTabId = Number(sender?.tab?.id);
+  return Number.isInteger(senderTabId) && senderTabId >= 0 ? senderTabId : null;
+}
+
+// START_PRELOAD_AUTO needs a real tab: fall back to the active tab when the sender carries none.
+async function resolveStartPreloadTabId(message, sender) {
+  const resolved = resolveSenderTabId(message, sender);
+  if (resolved !== null) {
+    return resolved;
+  }
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+  return tab?.id ?? null;
+}
+
+async function queryPlayerState(tabId) {
+  await browserJobRecoveryPromise;
+  const normalizedTabId = Number(tabId);
+  const state = Number.isInteger(normalizedTabId) && normalizedTabId >= 0
+    ? tabState.get(normalizedTabId)
+    : null;
+  const currentPageUrl = state?.page?.url || state?.context?.href || "";
+  const matchingRecord = Number.isInteger(normalizedTabId) && normalizedTabId >= 0
+    ? findBrowserPreloadRecordForTabPage(normalizedTabId, currentPageUrl)
+    : null;
+  let job = null;
+  if (matchingRecord) {
+    const readView = browserPreloadJobForRead(matchingRecord);
+    job = readView ? { id: readView.id, status: readView.status, stage: readView.stage, error: readView.error || "" } : null;
+  } else {
+    const visibleJob = state?.preloadJob;
+    // The full getStatus refresh also matches by stored candidate/page metadata; the cheap
+    // snapshot accepts the visible job when its page identity still matches the current page.
+    const visiblePageUrl = visibleJob?.metadata?.pageUrl || visibleJob?.translation?.transcript?.metadata?.pageUrl || "";
+    job = visibleJob && browserPageIdentitiesMatch(visiblePageUrl, currentPageUrl)
+      ? { id: visibleJob.id, status: visibleJob.status, stage: visibleJob.stage, error: visibleJob.error || "" }
+      : null;
+  }
+  const overlayEnabled = await chrome.storage.sync
+    .get({ subtitleOverlayEnabled: true })
+    .then(data => data.subtitleOverlayEnabled !== false)
+    .catch(() => true);
+  return { overlayEnabled, job };
+}
+
+async function tabHostIsAllowed(tabId, fallbackHost = "") {
+  const cached = tabAllowedHosts.get(tabId);
+  if (cached !== undefined) {
+    return cached;
+  }
+  // The tab's tracked page address is authoritative (navigation listeners and page context reports
+  // keep it current); chrome.tabs.get is the fallback for pages whose URL the extension cannot read.
+  const state = tabState.get(tabId);
+  const pageUrl = state?.page?.url || state?.context?.href || "";
+  const tab = pageUrl ? null : tabId ? await chrome.tabs.get(tabId).catch(() => null) : null;
+  const host = hostFromUrl(pageUrl || tab?.url || "") || hostFromUrl(fallbackHost);
+  const verdict = host
+    ? FuguangSiteAllowlist.isHostAllowed(host, await FuguangSiteAllowlist.loadSettings())
+    : false;
+  tabAllowedHosts.set(tabId, verdict);
+  return verdict;
+}
+
+// A webRequest event is capturable when its page tab, document/initiator, or (last resort) its own
+// URL host is allowed. Unresolvable events with no allowed host are dropped.
+async function mediaEventHostIsAllowed(details) {
+  const tabId = Number(details.tabId);
+  const initiatorHost = hostFromUrl(details.initiator || details.documentUrl || "");
+  if (Number.isInteger(tabId) && tabId >= 0) {
+    return tabHostIsAllowed(tabId, details.initiator || details.documentUrl || "");
+  }
+  if (initiatorHost) {
+    return FuguangSiteAllowlist.isHostAllowed(initiatorHost, await FuguangSiteAllowlist.loadSettings());
+  }
+  const urlHost = hostFromUrl(details.url);
+  return urlHost
+    ? FuguangSiteAllowlist.isHostAllowed(urlHost, await FuguangSiteAllowlist.loadSettings())
+    : false;
 }
 
 async function reconcileMediaHeaderRulesAtStartup() {
@@ -9446,6 +10180,39 @@ function pickNonNegativeFinite(...values) {
   return null;
 }
 
+function updateTabSoftCaptionProbe(tabId, softCaptions) {
+  if (!tabId || !softCaptions || !Array.isArray(softCaptions.payloads)) {
+    return;
+  }
+  const state = getState(tabId);
+  const href = String(softCaptions.href || state.context?.href || "");
+  const probed = [];
+  for (const payload of softCaptions.payloads) {
+    if (!payload || typeof payload !== "object") {
+      continue;
+    }
+    const result = probeSoftCaptionCues({
+      platform: payload.platform,
+      payloads: [payload]
+    });
+    probed.push({
+      platform: payload.platform || "html5",
+      kind: payload.kind || "",
+      source: result.source || payload.source || "",
+      language: result.language || payload.language || "",
+      cues: result.cues
+    });
+  }
+  if (!probed.length) {
+    return;
+  }
+  state.softCaptionProbe = {
+    href,
+    payloads: probed,
+    receivedAt: Date.now()
+  };
+}
+
 function addPageMediaCandidate(tabId, media, frameId = 0, documentId = "") {
   if (!tabId || !media?.url) {
     return;
@@ -9456,6 +10223,17 @@ function addPageMediaCandidate(tabId, media, frameId = 0, documentId = "") {
   if (media.url.startsWith("blob:") || media.url.startsWith("data:")) {
     return;
   }
+  // Page-reported media only counts when the page itself is an Allowed Site. The promise is returned
+  // so callers that await (tests, message handlers) observe the settled result.
+  return tabHostIsAllowed(tabId, media.href || "").then(allowed => {
+    if (!allowed) {
+      return;
+    }
+    addPageMediaCandidateForAllowedTab(tabId, media, frameId, documentId);
+  }).catch(() => {});
+}
+
+function addPageMediaCandidateForAllowedTab(tabId, media, frameId = 0, documentId = "") {
   const mediaFrameId = normalizeFrameId(frameId);
   const mediaDocumentId = normalizeDocumentId(documentId);
   if (media.source === "media-element") {

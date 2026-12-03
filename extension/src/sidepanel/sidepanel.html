@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="vi">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>流声字幕</title>
+    <title>SubVN</title>
     <link rel="stylesheet" href="sidepanel.css">
   </head>
   <body>
@@ -11,15 +11,15 @@
       <header class="side-header">
         <div class="brand-block">
           <div class="brand-heading">
-            <h1 data-i18n="appName">流声字幕</h1>
-            <a class="creator-link" href="https://blog.liu-qi.cn/tools" target="_blank" rel="noopener noreferrer">Created by @liuqi</a>
+            <h1 data-i18n="appName">SubVN</h1>
+            <a class="creator-link" href="https://github.com/Liu-Bot24/liusheng-subtitles" target="_blank" rel="noopener noreferrer">Based on 流声字幕 by @liuqi</a>
           </div>
           <p id="pageTitle" data-i18n="appTagline">基于 ASR 与 LLM 的生肉视频字幕生成器</p>
         </div>
         <div class="header-tools">
           <div id="localeSwitch" class="locale-switch" role="group" aria-label="Language">
+            <button id="localeVietnamese" type="button" class="locale-option" data-locale="vi">VI</button>
             <button id="localeEnglish" type="button" class="locale-option" data-locale="en">EN</button>
-            <button id="localeChinese" type="button" class="locale-option" data-locale="zh">中文</button>
           </div>
           <span id="status" class="status" role="status" aria-live="polite" data-i18n="statusIdle">待机</span>
         </div>
@@ -90,7 +90,7 @@
           <div id="subtitleNotice" class="subtitle-notice" role="status" aria-live="polite" hidden></div>
           <div id="subtitleList" class="subtitle-list" data-i18n="subtitlePlaceholder">字幕生成后会显示在这里。</div>
         </section>
-        <p class="task-boundary-note" data-i18n="taskBoundaryNote">* 受 DRM 或平台策略保护影响，Netflix、YouTube 等部分媒体可能无法在浏览器插件内完成音频识别。请将流声字幕用于支持的内容，或期待本地版本。</p>
+        <p class="task-boundary-note" data-i18n="taskBoundaryNote">* 受 DRM 或平台策略保护影响，Netflix、YouTube 等部分媒体可能无法在浏览器插件内完成音频识别。请将SubVN用于支持的内容，或期待本地版本。</p>
       </section>
 
       <section id="settingsPanel" class="panel" role="tabpanel" aria-labelledby="tabSettings">
@@ -195,6 +195,7 @@
           <label>
             <span data-i18n="targetLanguage">目标语言</span>
             <select id="targetLanguage">
+              <option value="vi" data-i18n="targetVietnamese">Tiếng Việt</option>
               <option value="zh-CN" data-i18n="targetChinese">中文</option>
               <option value="en" data-i18n="targetEnglish">英文</option>
               <option value="ja" data-i18n="langJapanese">日语</option>
@@ -232,11 +233,44 @@
             <span data-i18n="backgroundOpacity">背景透明度 %</span>
             <input id="subtitleBackgroundOpacity" type="number" min="0" max="95">
           </label>
+          <label>
+            <span data-i18n="subtitlePreset">字幕预设</span>
+            <select id="subtitlePreset">
+              <option value="outline" data-i18n="subtitlePresetOutline">描边</option>
+              <option value="box_outline" data-i18n="subtitlePresetBoxOutline">半透明底框（默认）</option>
+              <option value="glass_box" data-i18n="subtitlePresetGlassBox">毛玻璃底框</option>
+              <option value="cinema" data-i18n="subtitlePresetCinema">影院暗条</option>
+              <option value="cinema_outline" data-i18n="subtitlePresetCinemaOutline">影院暗条 + 描边</option>
+              <option value="light_box" data-i18n="subtitlePresetLightBox">浅色底框</option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="cinemaDimPercent">影院调暗 %</span>
+            <input id="cinemaDimPercent" type="number" min="0" max="60">
+          </label>
+          <label class="settings-check">
+            <input id="subtitleLockCenter" type="checkbox">
+            <span data-i18n="subtitleLockCenter">锁定居中</span>
+          </label>
         </div>
+        <button id="resetCaptionPosition" type="button" data-i18n="resetCaptionPosition">重置字幕位置</button>
+        <div class="settings-section-heading">
+          <h2 data-i18n="allowedSites">Trang được phép</h2>
+        </div>
+        <p id="allowedSitesHint" class="settings-hint" data-i18n="allowedSitesHint">Chỉ những trang trong danh sách này mới được tiện ích gắn phụ đề và đọc nguồn media.</p>
+        <div id="builtinSitesList" class="allowed-sites-list"></div>
+        <div class="allowed-site-add-row">
+          <input id="customSiteInput" type="text" spellcheck="false" data-i18n-placeholder="customSitePlaceholder" placeholder="Nhập domain hoặc dán URL video">
+          <button id="addCustomSite" type="button" class="secondary small-button" data-i18n="addCustomSite">Thêm trang</button>
+        </div>
+        <div id="customSitesList" class="allowed-sites-list"></div>
+        <button id="enableCurrentSite" type="button" class="secondary small-button" data-i18n="enableCurrentSite">Bật cho trang này</button>
+        <p id="allowedSitesMessage" class="settings-hint" role="status" aria-live="polite"></p>
         <button id="saveSettings" type="button" data-i18n="saveSettings">保存设置</button>
         <p id="message" class="message"></p>
       </section>
     </main>
+    <script src="../content/subtitle-preset-resolver.js"></script>
     <script src="subtitle-format.js"></script>
     <script src="subtitle-output.js"></script>
     <script src="subtitle-cache-utils.js"></script>

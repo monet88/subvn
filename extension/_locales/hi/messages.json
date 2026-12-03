@@ -1,10 +1,10 @@
 {
   "appName": {
-    "message": "Liusheng Subtitles - ASR और LLM से वीडियो उपशीर्षक व अनुवाद",
+    "message": "SubVN - ASR और LLM से वीडियो उपशीर्षक व अनुवाद",
     "description": "Chrome Web Store title and extension name."
   },
   "appShortName": {
-    "message": "Liusheng Subtitles",
+    "message": "SubVN",
     "description": "Short name used in Chrome toolbar and compact surfaces."
   },
   "appDescription": {
@@ -12,7 +12,7 @@
     "description": "Short description shown in Chrome Web Store and extension management."
   },
   "actionTitle": {
-    "message": "Liusheng Subtitles",
+    "message": "SubVN",
     "description": "Extension action tooltip title."
   }
 }

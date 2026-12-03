@@ -80,17 +80,26 @@ export const FuguangBrowserTranslationProvider = (() => {
       duration: metadata?.duration || null,
       pageUrl: metadata?.pageUrl || ""
     };
+    const systemLines = [
+      `你是专业字幕翻译器。把每一条字幕翻译成自然、口语化、适合视频字幕的 ${targetName}。`,
+      "只返回一个合法 JSON 对象，不要 Markdown，不要解释，不要额外字段。",
+      "输出格式必须是 {\"items\":[{\"i\":0,\"text\":\"译文\"}]}。",
+      "items 数量必须与输入 segments 完全一致，i 必须逐条对应，顺序必须保持不变。",
+      "不要合并、拆分、省略、总结字幕；不要把原语言文本留在译文里，除非它是人名、品牌名、网址、代码或明确应保留的专有名词。",
+      "如果原文已经是目标语言，也要润色为自然字幕，而不是混入其他语言。"
+    ];
+    if (targetCode === "vi") {
+      systemLines.push(
+        "Vietnamese subtitle rules: use natural, conversational, concise Vietnamese suitable for fast video subtitles (no literal word-for-word calques, no extra notes or explanations).",
+        "Keep Vietnamese pronouns consistent with the video context (dialogue/movie, vlog/review, or lecture).",
+        "Render Chinese personal names, place names, and historical/wuxia titles in standard Sino-Vietnamese (Hán-Việt); keep common brands, app names, and international tech terms (AI, API, YouTube, Douyin, Bilibili, etc.) when naturally used in Vietnamese.",
+        "Never leave stray Chinese or source-language words mixed into Vietnamese subtitle lines."
+      );
+    }
     return [
       {
         role: "system",
-        content: [
-          `你是专业字幕翻译器。把每一条字幕翻译成自然、口语化、适合视频字幕的 ${targetName}。`,
-          "只返回一个合法 JSON 对象，不要 Markdown，不要解释，不要额外字段。",
-          "输出格式必须是 {\"items\":[{\"i\":0,\"text\":\"译文\"}]}。",
-          "items 数量必须与输入 segments 完全一致，i 必须逐条对应，顺序必须保持不变。",
-          "不要合并、拆分、省略、总结字幕；不要把原语言文本留在译文里，除非它是人名、品牌名、网址、代码或明确应保留的专有名词。",
-          "如果原文已经是目标语言，也要润色为自然字幕，而不是混入其他语言。"
-        ].join("\n")
+        content: systemLines.join("\n")
       },
       {
         role: "user",

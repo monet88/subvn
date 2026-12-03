@@ -83,7 +83,7 @@ const ADJACENT_VTT = `WEBVTT
   const overlay = harness.overlay();
   assert.equal(overlay?.hidden ?? true, true);
   assert.equal(video.textTracks.length, 1);
-  assert.equal(video.textTracks[0].label, "流声字幕");
+  assert.equal(video.textTracks[0].label, "SubVN");
   assert.equal(video.textTracks[0].mode, "showing");
   assert.equal(video.textTracks[0].cues.length, 2);
   assert.equal(video.textTracks[0].cues[0].snapToLines, false);

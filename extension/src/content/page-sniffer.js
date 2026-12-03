@@ -24,6 +24,8 @@
 
   const MESSAGE_TYPE = "FUGUANG_PAGE_SNIFFER_MEDIA";
   const CONTEXT_TYPE = "FUGUANG_PAGE_SNIFFER_CONTEXT";
+  const SOFT_CAPTIONS_TYPE = "FUGUANG_PAGE_SNIFFER_SOFT_CAPTIONS";
+  const OWN_SUBTITLE_LABELS = new Set(["SubVN", "流声字幕"]);
   const MAX_DEPTH = 8;
   const MAX_DOCUMENT_MARKUP_SCAN_CHARS = 2_000_000;
   const MAX_FMP4_BINARY_INSPECTIONS = 80;
@@ -112,6 +114,7 @@
   const originalXhrSend = XMLHttpRequest.prototype.send;
   const originalJsonParse = JSON.parse;
   let lastContextSignature = "";
+  let lastSoftCaptionSignature = "";
   let lastDocumentMarkupSignature = "";
   let fmp4BinaryInspections = 0;
   let siteApiProbesEnabled = activationRequested;
@@ -122,8 +125,9 @@
   const seenPerformanceUrls = new Set();
   const timers = [];
   const contextTimer = setInterval(reportPageContext, 1200);
+  const softCaptionTimer = setInterval(scanSoftCaptions, 1500);
   const performanceTimer = setInterval(scanPerformanceEntries, 1500);
-  timers.push(contextTimer, performanceTimer);
+  timers.push(contextTimer, softCaptionTimer, performanceTimer);
 
   reportPageContext();
   scheduleInitialScan();
@@ -238,6 +242,7 @@
       // Opening the extension re-reports everything already seen, in case the worker lost its copy.
       seenPerformanceUrls.clear();
       lastDocumentMarkupSignature = "";
+      lastSoftCaptionSignature = "";
     }
     scheduleInitialScan();
   }
@@ -246,16 +251,19 @@
     scanKnownPageState();
     scanDocumentMarkup();
     scanPerformanceEntries();
+    scanSoftCaptions();
     probeXTwitterTweetMedia();
     probeBilibiliPlayurl();
     timers.push(setTimeout(scanKnownPageState, 500));
     timers.push(setTimeout(scanDocumentMarkup, 500));
     timers.push(setTimeout(scanPerformanceEntries, 500));
+    timers.push(setTimeout(scanSoftCaptions, 500));
     timers.push(setTimeout(probeXTwitterTweetMedia, 1000));
     timers.push(setTimeout(probeBilibiliPlayurl, 1000));
     timers.push(setTimeout(scanKnownPageState, 2000));
     timers.push(setTimeout(scanDocumentMarkup, 2000));
     timers.push(setTimeout(scanPerformanceEntries, 2000));
+    timers.push(setTimeout(scanSoftCaptions, 2000));
     timers.push(setTimeout(probeXTwitterTweetMedia, 3000));
     timers.push(setTimeout(probeBilibiliPlayurl, 3000));
     timers.push(setTimeout(probeXTwitterTweetMedia, 7000));
@@ -275,6 +283,201 @@
     const activation = siteApiProbeActivation;
     return () => siteApiProbesAllowedHere() && siteApiProbeActivation === activation &&
       String(location.href || "") === href;
+  }
+
+  // Soft-caption probes read platform caption state only; tracks rendered by our own
+  // overlay are excluded so the extension never re-translates its own output.
+  function scanSoftCaptions() {
+    const payloads = collectSoftCaptionPayloads();
+    reportSoftCaptions(payloads);
+    // A caption-track payload still needs a same-origin timedtext fetch; the next scan
+    // reports the filled payload once the signature changes.
+    for (const payload of payloads) {
+      if (payload?.platform === "youtube" && payload.baseUrl && !payload.cuesFetched) {
+        payload.cuesFetched = true;
+        fetchYoutubeSoftCaptionCues(payload.baseUrl).then(cues => {
+          if (cues.length) {
+            reportSoftCaptions(collectSoftCaptionPayloads().map(item =>
+              item.platform === "youtube" && !item.cues.length ? { ...item, cues } : item));
+          }
+        }).catch(() => {});
+      }
+    }
+  }
+
+  function reportSoftCaptions(payloads) {
+    const signature = JSON.stringify(payloads);
+    if (signature === lastSoftCaptionSignature) {
+      return;
+    }
+    lastSoftCaptionSignature = signature;
+    window.postMessage({ type: SOFT_CAPTIONS_TYPE, softCaptions: { payloads, href: location.href } }, "*");
+  }
+
+  function collectSoftCaptionPayloads() {
+    const payloads = [];
+    const bilibiliPayload = readBilibiliSoftCaptions();
+    if (bilibiliPayload) {
+      payloads.push(bilibiliPayload);
+    }
+    payloads.push(readYoutubeSoftCaptions());
+    payloads.push(readHtml5SoftCaptions());
+    return payloads.filter(Boolean);
+  }
+
+  function readBilibiliSoftCaptions() {
+    if (!/(^|\.)bilibili\.(com|tv)$/i.test(location.hostname)) {
+      return null;
+    }
+    const body = findBilibiliSubtitleBody(
+      [window.__playinfo__, window.__INITIAL_STATE__],
+      0,
+      new WeakSet()
+    );
+    if (!body) {
+      return null;
+    }
+    return {
+      platform: "bilibili",
+      kind: "subtitleBody",
+      language: "",
+      source: "page-state",
+      href: location.href,
+      cues: body.map(item => ({
+        start: Number(item?.from),
+        end: Number(item?.to),
+        text: String(item?.content || "")
+      }))
+    };
+  }
+
+  // duplicated: must stay in MAIN world (module imports unavailable); keep in sync with soft-captions.js
+  function findBilibiliSubtitleBody(value, depth = 0, seen = new WeakSet()) {
+    if (!value || typeof value !== "object" || depth > 4 || seen.has(value)) {
+      return null;
+    }
+    seen.add(value);
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const found = findBilibiliSubtitleBody(item, depth + 1, seen);
+        if (found) {
+          return found;
+        }
+      }
+      return null;
+    }
+    if (Array.isArray(value?.body) &&
+        value.body.some(item => item && Number.isFinite(Number(item.from)) && Number.isFinite(Number(item.to)))) {
+      return value.body;
+    }
+    if (Array.isArray(value?.subtitles)) {
+      for (const item of value.subtitles) {
+        const found = findBilibiliSubtitleBody(item, depth + 1, seen);
+        if (found) {
+          return found;
+        }
+      }
+    }
+    for (const key of ["subtitle", "videoData", "data"]) {
+      const found = findBilibiliSubtitleBody(value[key], depth + 1, seen);
+      if (found) {
+        return found;
+      }
+    }
+    return null;
+  }
+
+  function readYoutubeSoftCaptions() {
+    if (/(^|\.)youtube(-nocookie)?\.com$/i.test(location.hostname) === false &&
+        !/(^|\.)youtu\.be$/i.test(location.hostname)) {
+      return null;
+    }
+    const tracks = window.ytInitialPlayerResponse?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+    const track = Array.isArray(tracks) ? tracks[0] : null;
+    if (!track?.baseUrl) {
+      return { platform: "youtube", kind: "captionTracks", language: "", source: "page-state", href: location.href, cues: [] };
+    }
+    return {
+      platform: "youtube",
+      kind: "captionTracks",
+      language: String(track.languageCode || ""),
+      source: "caption-track",
+      href: location.href,
+      baseUrl: String(track.baseUrl),
+      cues: []
+    };
+  }
+
+  async function fetchYoutubeSoftCaptionCues(baseUrl) {
+    try {
+      const url = new URL(String(baseUrl), location.href);
+      url.searchParams.set("fmt", "json3");
+      const response = await originalFetch.call(window, url.href, { credentials: "include" });
+      if (!response.ok) {
+        return [];
+      }
+      const text = await readResponseTextWithinLimit(response, MAX_TEXT_RESPONSE_INSPECTION_BYTES);
+      if (!text) {
+        return [];
+      }
+      const json = originalJsonParse(text);
+      return (Array.isArray(json?.events) ? json.events : []).map(event => {
+        const startMs = Number(event?.tStartMs);
+        const durationMs = Math.max(0, Number(event?.dDurationMs) || 0);
+        return {
+          start: startMs / 1000,
+          end: (startMs + durationMs) / 1000,
+          text: (Array.isArray(event?.segs) ? event.segs : []).map(seg => String(seg?.utf8 || "")).join("")
+        };
+      });
+    } catch {
+      return [];
+    }
+  }
+
+  function readHtml5SoftCaptions() {
+    let videos = [];
+    try {
+      videos = [...document.querySelectorAll("video")];
+    } catch {
+      videos = [];
+    }
+    const cues = [];
+    for (const video of videos) {
+      for (const track of [...(video.textTracks || [])]) {
+        if (isOwnInjectedTrack(track) || track.mode === "disabled") {
+          continue;
+        }
+        let trackCues = [];
+        try {
+          trackCues = Array.from(track.cues || []);
+        } catch {
+          trackCues = [];
+        }
+        for (const cue of trackCues) {
+          cues.push({
+            start: Number(cue?.startTime),
+            end: Number(cue?.endTime),
+            text: String(cue?.text || "")
+          });
+        }
+      }
+    }
+    if (!cues.length) {
+      return null;
+    }
+    return {
+      platform: "html5",
+      kind: "textTracks",
+      language: "",
+      source: "dom-text-tracks",
+      href: location.href,
+      cues
+    };
+  }
+
+  function isOwnInjectedTrack(trackLike) {
+    return OWN_SUBTITLE_LABELS.has(String(trackLike?.label || "").trim());
   }
 
   async function probeXTwitterTweetMedia() {

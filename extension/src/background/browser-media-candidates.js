@@ -1,5 +1,6 @@
 import { FuguangMediaAssetModel } from "./media-asset-model.js";
 import { FuguangMediaSourceResolvers } from "./media-source-resolvers.js";
+import { FuguangShortVideoMediaAdapter } from "./site-adapters/short-video-media-adapter.js";
 
 export const FuguangBrowserMediaCandidates = (() => {
   const INTERNAL_REQUEST_HEADER_NAMES = new Set(["authorization"]);
@@ -162,7 +163,8 @@ export const FuguangBrowserMediaCandidates = (() => {
     return filterDisplayableCandidateGroups(groupCandidatesForAsr(
       (state.candidates || [])
         .filter(candidate => !isIgnoredMediaUrl(candidate.url))
-        .map(candidate => enrichCandidate(candidate, state))
+        .map(candidate => enrichCandidate(candidate, state)),
+      state
     ), state);
   }
 
@@ -568,7 +570,7 @@ export const FuguangBrowserMediaCandidates = (() => {
     return /^(cross origin local storage|about:blank|iframe)$/i.test(title);
   }
   
-  function groupCandidatesForAsr(candidates) {
+  function groupCandidatesForAsr(candidates, state = null) {
     const groups = new Map();
     for (const candidate of candidates) {
       const key = getSimilarityKey(candidate);
@@ -577,16 +579,24 @@ export const FuguangBrowserMediaCandidates = (() => {
       }
       groups.get(key).push(candidate);
     }
+    const activeShortVideoIds = shortVideoActiveIdsFromState(state);
     return [...groups.values()]
-      .map(buildCandidateGroup)
+      .map(group => buildCandidateGroup(group, { activeShortVideoIds }))
       .sort((a, b) =>
         a.pageRelevanceScore - b.pageRelevanceScore ||
         a.asrScore - b.asrScore ||
         (b.seenAt || 0) - (a.seenAt || 0)
       );
   }
-  
-  function buildCandidateGroup(group) {
+
+  function shortVideoActiveIdsFromState(state = null) {
+    return FuguangShortVideoMediaAdapter.shortVideoActiveIdsFromUrls(
+      state?.page?.url || state?.context?.href || "",
+      state?.context?.currentSrc || ""
+    );
+  }
+
+  function buildCandidateGroup(group, options = {}) {
     const variants = [...group].sort((a, b) =>
       a.pageRelevanceScore - b.pageRelevanceScore ||
       a.asrScore - b.asrScore ||
@@ -599,7 +609,8 @@ export const FuguangBrowserMediaCandidates = (() => {
     const mergedHeaders = mergeVariantHeaders(variants, selected);
     const resolvedSourcePlan = FuguangMediaSourceResolvers.resolveAudioSourcePlan({
       candidates: variants,
-      duration: selected.duration || 0
+      duration: selected.duration || 0,
+      activeShortVideoIds: options.activeShortVideoIds || []
     });
     const sourcePlan = summarizeAudioSourcePlan(
       sourcePlanMatchesSelectedCandidate(selected, resolvedSourcePlan) ? resolvedSourcePlan : null
@@ -1331,7 +1342,16 @@ export const FuguangBrowserMediaCandidates = (() => {
   function isLikelyBilibiliHostOrPath(urlInfo) {
     return /(?:^|\.)bilibili(?:video)?\.com$/i.test(urlInfo.hostname) ||
       /(?:^|\.)bilivideo\.(?:com|cn)$/i.test(urlInfo.hostname) ||
-      /\/upgcxcode\//i.test(urlInfo.pathname);
+      isInternationalBilibiliMedia(urlInfo);
+  }
+
+  // Mirrors the bilibili adapter: page hosts bilibili.tv/b23.tv and overseas CDN assets
+  // (upos-hz-* or /upgcxcode/ m4s paths) group as bilibili media.
+  function isInternationalBilibiliMedia(urlInfo) {
+    return /(?:^|\.)bilibili\.tv$/i.test(urlInfo.hostname) ||
+      /(?:^|\.)b23\.tv$/i.test(urlInfo.hostname) ||
+      /(?:^|\.)upos-hz-[a-z0-9-]+\.(?:akamaized\.net|bilivideo\.com|bilivideo\.cn)$/i.test(urlInfo.hostname) ||
+      (/\/upgcxcode\//i.test(urlInfo.pathname) && /\.(?:m4s|mp4)$/i.test(urlInfo.filename || ""));
   }
   
   function getBilibiliMediaIdentity(urlInfo) {

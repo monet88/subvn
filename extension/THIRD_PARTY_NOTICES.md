@@ -1,6 +1,6 @@
 # Third-party notices
 
-流声字幕 itself is released under the MIT License (see `LICENSE` in the source repository). The extension also ships the third-party components below, each under its own license.
+SubVN is a fork of 流声字幕 (liusheng-subtitles), released under the MIT License (see `LICENSE` in the source repository). The extension also ships the third-party components below, each under its own license.
 
 ## FFmpeg (WebAssembly build)
 

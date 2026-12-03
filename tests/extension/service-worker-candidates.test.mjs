@@ -12,7 +12,23 @@ const taskRuntimePortListeners = [];
 const taskRuntimePortDisconnectListeners = [];
 const taskRuntimeSent = [];
 const runtimeMessages = [];
-let localStorageState = {};
+const registeredContentScripts = [];
+const storageChangedListeners = [];
+let localStorageState = {
+  // The candidate fixtures run video pages on example.test; seed it as a custom allowed site so
+  // the default allowlist (bilibili/youtube/…) does not suppress every fixture candidate.
+  fuguangAllowedSites: {
+    allowedSiteIds: ["bilibili", "douyin", "youtube", "tiktok", "xiaohongshu", "x-twitter"],
+    // Private-IP pages used by the private-media webRequest fixtures are also allowed in this harness.
+    customAllowedSites: [
+      { id: "custom:example.test", domain: "example.test", enabled: true },
+      { id: "custom:192.168.1.10", domain: "192.168.1.10", enabled: true },
+      { id: "custom:192.168.1.11", domain: "192.168.1.11", enabled: true },
+      { id: "custom:192.168.1.12", domain: "192.168.1.12", enabled: true },
+      { id: "custom:192.168.1.14", domain: "192.168.1.14", enabled: true }
+    ]
+  }
+};
 const webNavigationFrames = new Map();
 const addListener = () => {};
 const taskRuntimePort = {
@@ -86,13 +102,25 @@ const chrome = {
       },
       setAccessLevel: async () => {}
     },
+    onChanged: { addListener: listener => storageChangedListeners.push(listener) },
     sync: {
       get: async () => ({}),
       set: async () => {},
       remove: async () => {}
     }
   },
-  scripting: { executeScript: async () => [] },
+  scripting: {
+    executeScript: async () => [],
+    getRegisteredContentScripts: async () => [...registeredContentScripts],
+    registerContentScripts: async scripts => {
+      for (const script of scripts) {
+        registeredContentScripts.push(structuredClone(script));
+      }
+    },
+    unregisterContentScripts: async ({ ids }) => {
+      registeredContentScripts.length = registeredContentScripts.filter(script => !ids.includes(script.id)).length;
+    }
+  },
   declarativeNetRequest: {
     updateSessionRules: async () => {}
   },
@@ -187,6 +215,8 @@ const context = vm.createContext({
 
 const languageSource = fs.readFileSync(new URL("../../extension/src/background/browser-language.js", import.meta.url), "utf8")
   .replace("export const FuguangBrowserLanguage =", "var FuguangBrowserLanguage =");
+const siteAllowlistSource = fs.readFileSync(new URL("../../extension/src/background/site-allowlist.js", import.meta.url), "utf8")
+  .replace("export const FuguangSiteAllowlist =", "var FuguangSiteAllowlist =");
 const asrProviderSource = fs.readFileSync(new URL("../../extension/src/background/browser-asr-provider.js", import.meta.url), "utf8")
   .replace('import { FuguangBrowserLanguage } from "./browser-language.js";\n\n', "")
   .replace("export const FuguangBrowserAsrProvider =", "var FuguangBrowserAsrProvider =");
@@ -203,6 +233,8 @@ const dashManifestParserSource = fs.readFileSync(new URL("../../extension/src/sh
   .replace("export const FuguangDashManifestParser =", "var FuguangDashManifestParser =");
 const bilibiliMediaAdapterSource = fs.readFileSync(new URL("../../extension/src/background/site-adapters/bilibili-media-adapter.js", import.meta.url), "utf8")
   .replace("export const FuguangBilibiliMediaAdapter =", "var FuguangBilibiliMediaAdapter =");
+const shortVideoMediaAdapterSource = fs.readFileSync(new URL("../../extension/src/background/site-adapters/short-video-media-adapter.js", import.meta.url), "utf8")
+  .replace("export const FuguangShortVideoMediaAdapter =", "var FuguangShortVideoMediaAdapter =");
 const xTwitterMediaAdapterSource = fs.readFileSync(new URL("../../extension/src/background/site-adapters/x-twitter-media-adapter.js", import.meta.url), "utf8")
   .replace("export const FuguangXTwitterMediaAdapter =", "var FuguangXTwitterMediaAdapter =");
 const youtubeMediaAdapterSource = fs.readFileSync(new URL("../../extension/src/background/site-adapters/youtube-media-adapter.js", import.meta.url), "utf8")
@@ -213,6 +245,7 @@ const mediaSourceResolversSource = fs.readFileSync(new URL("../../extension/src/
   .replace('import { FuguangDashManifestParser } from "./dash-manifest-parser.js";\n', "")
   .replace('import { FuguangBilibiliMediaAdapter } from "./site-adapters/bilibili-media-adapter.js";\n', "")
   .replace('import { FuguangXTwitterMediaAdapter } from "./site-adapters/x-twitter-media-adapter.js";\n', "")
+  .replace('import { FuguangShortVideoMediaAdapter } from "./site-adapters/short-video-media-adapter.js";\n', "")
   .replace('import { FuguangYoutubeMediaAdapter } from "./site-adapters/youtube-media-adapter.js";\n\n', "")
   .replace("export const FuguangMediaSourceResolvers =", "var FuguangMediaSourceResolvers =");
 const mediaCandidatesSource = fs.readFileSync(new URL("../../extension/src/background/browser-media-candidates.js", import.meta.url), "utf8")
@@ -220,6 +253,7 @@ const mediaCandidatesSource = fs.readFileSync(new URL("../../extension/src/backg
   .replace('import { FuguangMediaAssetModel } from "./media-asset-model.js";\n', "")
   .replace('import { FuguangMediaSourceResolvers } from "./media-source-resolvers.js";\n\n', "")
   .replace('import { FuguangMediaSourceResolvers } from "./media-source-resolvers.js";\n', "")
+  .replace('import { FuguangShortVideoMediaAdapter } from "./site-adapters/short-video-media-adapter.js";\n', "")
   .replace("export const FuguangBrowserMediaCandidates =", "var FuguangBrowserMediaCandidates =");
 const modelProfilesSource = fs.readFileSync(new URL("../../extension/src/background/browser-model-profiles.js", import.meta.url), "utf8")
   .replace('import { FuguangBrowserAsrProvider } from "./browser-asr-provider.js";\n\n', "")
@@ -246,22 +280,29 @@ const taskRuntimeProtocolSource = fs.readFileSync(new URL("../../extension/src/s
 const jobStoreSource = fs.readFileSync(new URL("../../extension/src/background/job-store.js", import.meta.url), "utf8")
   .replace('import { FuguangJobContract } from "../shared/job-contract.js";\n\n', "")
   .replace("export const FuguangJobStore =", "var FuguangJobStore =");
+const softCaptionsSource = fs.readFileSync(new URL("../../extension/src/background/soft-captions.js", import.meta.url), "utf8")
+  .replace("export const FuguangSoftCaptions =", "var FuguangSoftCaptions =");
 const source = fs.readFileSync(new URL("../../extension/src/background/service-worker.js", import.meta.url), "utf8")
   .replace('import { FuguangBrowserAsrWorkflow } from "./browser-asr-workflow.js";\n', "")
   .replace('import { FuguangBrowserAsrProvider } from "./browser-asr-provider.js";\n', "")
   .replace('import { FuguangBrowserAsrPostprocess } from "./browser-asr-postprocess.js";\n', "")
   .replace('import { FuguangBrowserLanguage } from "./browser-language.js";\n', "")
+  .replace('import { FuguangSiteAllowlist } from "./site-allowlist.js";\n', "")
   .replace('import { FuguangBrowserMediaCandidates } from "./browser-media-candidates.js";\n', "")
   .replace('import { FuguangBrowserModelProfiles } from "./browser-model-profiles.js";\n', "")
   .replace('import { FuguangBrowserFunAsrProvider } from "./browser-funasr-provider.js";\n', "")
+  .replace('import { FuguangSoftCaptions } from "./soft-captions.js";\n', "")
   .replace('import { FuguangBrowserTranslationPipeline } from "./browser-translation-pipeline.js";\n', "")
   .replace('import { FuguangJobStore } from "./job-store.js";\n', "")
   .replace('import { FuguangMediaHeaderRules } from "./media-header-rules.js";\n', "")
+  .replace('import { FuguangShortVideoMediaAdapter } from "./site-adapters/short-video-media-adapter.js";\n', "")
   .replace('import { FuguangJobContract } from "../shared/job-contract.js";\n', "")
   .replace('import { FuguangTaskRuntimeProtocol } from "../shared/task-runtime-protocol.js";\n', "");
 
 vm.runInContext(languageSource, context, { filename: "browser-language.js" });
 Object.assign(context, context.FuguangBrowserLanguage);
+vm.runInContext(siteAllowlistSource, context, { filename: "site-allowlist.js" });
+Object.assign(context, context.FuguangSiteAllowlist);
 vm.runInContext(asrProviderSource, context, { filename: "browser-asr-provider.js" });
 Object.assign(context, context.FuguangBrowserAsrProvider);
 vm.runInContext(asrPostprocessSource, context, { filename: "browser-asr-postprocess.js" });
@@ -276,6 +317,8 @@ vm.runInContext(dashManifestParserSource, context, { filename: "dash-manifest-pa
 Object.assign(context, context.FuguangDashManifestParser);
 vm.runInContext(bilibiliMediaAdapterSource, context, { filename: "bilibili-media-adapter.js" });
 Object.assign(context, context.FuguangBilibiliMediaAdapter);
+vm.runInContext(shortVideoMediaAdapterSource, context, { filename: "short-video-media-adapter.js" });
+Object.assign(context, context.FuguangShortVideoMediaAdapter);
 vm.runInContext(xTwitterMediaAdapterSource, context, { filename: "x-twitter-media-adapter.js" });
 Object.assign(context, context.FuguangXTwitterMediaAdapter);
 vm.runInContext(youtubeMediaAdapterSource, context, { filename: "youtube-media-adapter.js" });
@@ -296,6 +339,8 @@ Object.assign(context, context.FuguangBrowserTranslationPipeline);
 vm.runInContext(mediaHeaderRulesSource, context, { filename: "media-header-rules.js" });
 vm.runInContext(jobContractSource, context, { filename: "job-contract.js" });
 vm.runInContext(taskRuntimeProtocolSource, context, { filename: "task-runtime-protocol.js" });
+vm.runInContext(softCaptionsSource, context, { filename: "soft-captions.js" });
+Object.assign(context, context.FuguangSoftCaptions);
 vm.runInContext(jobStoreSource, context, { filename: "job-store.js" });
 context.FuguangJobStore.create = context.FuguangJobStore.createMemory;
 vm.runInContext(source, context, { filename: "service-worker.js" });
@@ -4144,9 +4189,9 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   const tabId = 1115;
   seedPage(tabId, { url: "https://example.test/podcast", duration: 600 });
   const episodeUrl = "https://cdn.example.test/show/episode-0.mp3";
-  context.addPageMediaCandidate(tabId, { url: episodeUrl, source: "fetch-url", kind: "audio", ext: "mp3" });
+  await context.addPageMediaCandidate(tabId, { url: episodeUrl, source: "fetch-url", kind: "audio", ext: "mp3" });
   for (let index = 1; index <= 120; index += 1) {
-    context.addPageMediaCandidate(tabId, {
+    await context.addPageMediaCandidate(tabId, {
       url: `https://cdn${index}.example.test/show/episode-${index}.mp3`,
       source: "fetch-url",
       kind: "audio",
@@ -4156,7 +4201,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   const state = context.getState(tabId);
   assert.equal(state.candidates.some(candidate => candidate.url === episodeUrl), false, "the flood should prune the first episode");
   assert.equal(state.candidateFingerprints.size, state.candidates.length, "fingerprints must track the retained list");
-  context.addPageMediaCandidate(tabId, { url: episodeUrl, source: "media-element", kind: "audio", ext: "mp3", duration: 600 });
+  await context.addPageMediaCandidate(tabId, { url: episodeUrl, source: "media-element", kind: "audio", ext: "mp3", duration: 600 });
   assert.ok(
     context.getState(tabId).candidates.some(candidate => candidate.url === episodeUrl),
     "a pruned candidate reported again must come back"
@@ -4187,7 +4232,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   chrome.tabs.get = async tabId => (tabUrls.has(tabId) ? { id: tabId, title: "Show", url: tabUrls.get(tabId) } : null);
   for (const tabId of [1116, 1117]) {
     seedPage(tabId, { url: "https://example.test/show?id=7", duration: 300 });
-    context.addPageMediaCandidate(tabId, {
+    await context.addPageMediaCandidate(tabId, {
       url: `https://cdn.example.test/show-${tabId}/master.m3u8`,
       source: "fetch-url",
       kind: "hls",
@@ -4216,7 +4261,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   assert.equal("tabCandidates:1117" in sessionStore, false, "a stale snapshot is dropped");
   tabUrls.set(1120, "https://example.test/show?id=7");
   seedPage(1120, { url: "https://example.test/show?id=7", duration: 300 });
-  context.addPageMediaCandidate(1120, {
+  await context.addPageMediaCandidate(1120, {
     url: "https://cdn.example.test/show-1120/master.m3u8",
     source: "fetch-url",
     kind: "hls",
@@ -4242,7 +4287,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   tabUrls.set(1121, "https://example.test/show?id=7");
   chrome.tabs.get = async tabId => (tabUrls.has(tabId) ? { id: tabId, title: "Show", url: tabUrls.get(tabId) } : null);
   seedPage(1121, { url: "https://example.test/show?id=7", duration: 300 });
-  context.addPageMediaCandidate(1121, {
+  await context.addPageMediaCandidate(1121, {
     url: "https://cdn.example.test/show-1121/master.m3u8",
     source: "fetch-url",
     kind: "hls",
@@ -4252,7 +4297,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   await context.writeTabCandidateSnapshot(1121);
   vm.runInContext("tabState.delete(1121);", context);
   seedPage(1121, { url: "https://example.test/show?id=7", duration: 300 });
-  context.addPageMediaCandidate(1121, {
+  await context.addPageMediaCandidate(1121, {
     url: "https://cdn.example.test/show-1121/master.m3u8",
     source: "fetch-url",
     kind: "hls",
@@ -4268,12 +4313,12 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   // stored size.
   tabUrls.set(1122, "https://example.test/show?id=7");
   seedPage(1122, { url: "https://example.test/show?id=7", duration: 300 });
-  context.addPageMediaCandidate(1122, { url: "https://cdn.example.test/show-1122/master.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
+  await context.addPageMediaCandidate(1122, { url: "https://cdn.example.test/show-1122/master.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
   vm.runInContext(`tabState.get(1122).candidates[0].responseHeaders = { contentType: "application/vnd.apple.mpegurl", size: 4096 };`, context);
   await context.writeTabCandidateSnapshot(1122);
   vm.runInContext("tabState.delete(1122);", context);
   seedPage(1122, { url: "https://example.test/show?id=7", duration: 300 });
-  context.addPageMediaCandidate(1122, { url: "https://cdn.example.test/show-1122/master.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
+  await context.addPageMediaCandidate(1122, { url: "https://cdn.example.test/show-1122/master.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
   vm.runInContext(`tabState.get(1122).candidates[0].responseHeaders = { contentType: "application/vnd.apple.mpegurl" };`, context);
   await context.restoreTabCandidateSnapshots();
   assert.equal(vm.runInContext(`tabState.get(1122).candidates[0].responseHeaders.size`, context), 4096,
@@ -4282,7 +4327,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   // A live report written while the restore is still checking the tab must not replace the saved list.
   tabUrls.set(1123, "https://example.test/show?id=7");
   seedPage(1123, { url: "https://example.test/show?id=7", duration: 300 });
-  context.addPageMediaCandidate(1123, { url: "https://cdn.example.test/show-1123/saved.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
+  await context.addPageMediaCandidate(1123, { url: "https://cdn.example.test/show-1123/saved.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
   await context.writeTabCandidateSnapshot(1123);
   vm.runInContext("tabState.delete(1123);", context);
   let releaseSlowTabsGet;
@@ -4294,7 +4339,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
     return tabUrls.has(tabId) ? { id: tabId, title: "Show", url: tabUrls.get(tabId) } : null;
   };
   vm.runInContext("tabCandidateSnapshotRestorePromise = restoreTabCandidateSnapshots();", context);
-  context.addPageMediaCandidate(1123, { url: "https://cdn.example.test/show-1123/live.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
+  await context.addPageMediaCandidate(1123, { url: "https://cdn.example.test/show-1123/live.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
   const earlyWrite = context.writeTabCandidateSnapshot(1123);
   await new Promise(resolve => setTimeout(resolve, 0));
   releaseSlowTabsGet();
@@ -4310,7 +4355,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   // A restarted worker gets a history update that only adds tracking parameters: the saved list survives.
   tabUrls.set(1124, "https://example.test/show?id=7");
   seedPage(1124, { url: "https://example.test/show?id=7", duration: 300 });
-  context.addPageMediaCandidate(1124, { url: "https://cdn.example.test/show-1124/master.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
+  await context.addPageMediaCandidate(1124, { url: "https://cdn.example.test/show-1124/master.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
   await context.writeTabCandidateSnapshot(1124);
   vm.runInContext("tabState.delete(1124); frameNavigationUrls.delete('1124:0');", context);
   const originalHistorySendMessage = chrome.tabs.sendMessage;
@@ -4328,7 +4373,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   // After a restart, a restore still checking the tab must not merge the old page into the next one.
   tabUrls.set(1125, "https://example.test/show?id=7");
   seedPage(1125, { url: "https://example.test/show?id=7", duration: 300 });
-  context.addPageMediaCandidate(1125, { url: "https://cdn.example.test/show-1125/old.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
+  await context.addPageMediaCandidate(1125, { url: "https://cdn.example.test/show-1125/old.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
   await context.writeTabCandidateSnapshot(1125);
   vm.runInContext("tabState.delete(1125); frameNavigationUrls.delete('1125:0');", context);
   let releaseRestoreTabsGet;
@@ -4344,7 +4389,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   tabUrls.set(1125, "https://example.test/show?id=8");
   const pendingUnknownNavigation = webNavigationHistoryListeners[0]({ tabId: 1125, frameId: 0, url: "https://example.test/show?id=8" });
   seedPage(1125, { url: "https://example.test/show?id=8", duration: 200 });
-  context.addPageMediaCandidate(1125, { url: "https://cdn.example.test/show-1125/new.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
+  await context.addPageMediaCandidate(1125, { url: "https://cdn.example.test/show-1125/new.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
   releaseRestoreTabsGet();
   await vm.runInContext("tabCandidateSnapshotRestorePromise", context);
   await pendingUnknownNavigation;
@@ -4356,7 +4401,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   // The check of an old saved list cannot delete the new page's list written while subtitles detach.
   tabUrls.set(1126, "https://example.test/show?id=7");
   seedPage(1126, { url: "https://example.test/show?id=7", duration: 300 });
-  context.addPageMediaCandidate(1126, { url: "https://cdn.example.test/show-1126/old.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
+  await context.addPageMediaCandidate(1126, { url: "https://cdn.example.test/show-1126/old.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
   await context.writeTabCandidateSnapshot(1126);
   vm.runInContext("tabState.delete(1126); frameNavigationUrls.delete('1126:0');", context);
   let releaseDetachFrames;
@@ -4367,7 +4412,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   tabUrls.set(1126, "https://example.test/show?id=8");
   const slowDetachNavigation = webNavigationHistoryListeners[0]({ tabId: 1126, frameId: 0, url: "https://example.test/show?id=8" });
   seedPage(1126, { url: "https://example.test/show?id=8", duration: 200 });
-  context.addPageMediaCandidate(1126, { url: "https://cdn.example.test/show-1126/new.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
+  await context.addPageMediaCandidate(1126, { url: "https://cdn.example.test/show-1126/new.m3u8", source: "fetch-url", kind: "hls", ext: "m3u8" });
   await context.writeTabCandidateSnapshot(1126);
   releaseDetachFrames?.([{ frameId: 0 }]);
   await slowDetachNavigation;
@@ -4382,8 +4427,8 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
     const urls = Array.from({ length: 3 }, (_, i) => "https://cdn.example.test/" + mask + "/" + i + ".m3u8");
     tabUrls.set(tabId, page);
     seedPage(tabId, { url: page, duration: 300 });
-    const report = url => context.addPageMediaCandidate(tabId, { url, source: "fetch-url", kind: "hls", ext: "m3u8" });
-    for (const url of urls) report(url);
+    const report = async url => context.addPageMediaCandidate(tabId, { url, source: "fetch-url", kind: "hls", ext: "m3u8" });
+    for (const url of urls) await report(url);
     for (const item of context.getState(tabId).candidates) {
       item.details = { size: 64, title: "saved", nested: [{ requestHeaders: { marker: "fixture-private" } }] };
     }
@@ -4392,7 +4437,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
     vm.runInContext("tabState.delete(" + tabId + ")", context);
     tabUrls.set(tabId, page + "&utm_source=test#view");
     for (const [i, url] of urls.entries()) {
-      if (mask & (1 << i)) report(url);
+      if (mask & (1 << i)) await report(url);
     }
     for (const item of context.getState(tabId).candidates) item.details = { title: "live" };
     for (let restart = 0; restart < 2; restart++) {
@@ -4441,7 +4486,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   const pageUrl = "https://example.test/watch?v=keep";
   await webNavigationCommittedListeners[0]({ tabId, frameId: 0, url: pageUrl });
   seedPage(tabId, { url: pageUrl, duration: 120 });
-  context.addPageMediaCandidate(tabId, {
+  await context.addPageMediaCandidate(tabId, {
     url: "https://cdn.example.test/keep/master.m3u8",
     source: "fetch-url",
     kind: "hls",
@@ -4466,7 +4511,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
 {
   const tabId = 1113;
   seedPage(tabId, { url: "https://www.bilibili.com/video/BVOld", duration: 441 });
-  context.addPageMediaCandidate(tabId, {
+  await context.addPageMediaCandidate(tabId, {
     url: "https://upos-sz-mirror.example.test/old-1-30232.m4s",
     source: "bilibili-playurl",
     kind: "audio",
@@ -4493,7 +4538,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
     false,
     "SPA navigation must make the previous page's candidates unavailable before subtitle detachment finishes"
   );
-  context.addPageMediaCandidate(tabId, {
+  await context.addPageMediaCandidate(tabId, {
     url: "https://upos-sz-mirror.example.test/current-1-30232.m4s",
     source: "bilibili-playurl",
     kind: "audio",
@@ -4626,6 +4671,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
 }
 
 {
+  assert.equal(context.targetLanguageName("vi"), "Vietnamese");
   assert.equal(context.targetLanguageName("zh-CN"), "Chinese");
   assert.equal(context.targetLanguageName("en"), "English");
   assert.equal(context.targetLanguageName("ja"), "Japanese");
@@ -4633,6 +4679,8 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   assert.equal(context.targetLanguageName("ko"), "Korean");
   assert.equal(context.targetLanguageName("de"), "German");
   assert.equal(context.targetLanguageName("ru"), "Russian");
+  assert.equal(context.normalizeTargetLanguage("vi"), "vi");
+  assert.equal(context.normalizeTargetLanguage("unknown"), "vi");
   assert.equal(context.normalizeTargetLanguage("japanese", "en"), "en");
   const messages = context.buildTranslationMessages(
     [{ start: 1, end: 2, text: "hello" }],
@@ -4641,6 +4689,15 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   );
   assert.match(messages[0].content, /Japanese/);
   assert.match(messages[1].content, /"name":"Japanese"/);
+  const viMessages = context.buildTranslationMessages(
+    [{ start: 1, end: 2, text: "你好" }],
+    "vi",
+    { title: "Demo" }
+  );
+  assert.match(viMessages[0].content, /Vietnamese/);
+  assert.match(viMessages[0].content, /Hán-Việt/);
+  assert.match(viMessages[1].content, /"code":"vi"/);
+  assert.match(viMessages[1].content, /"name":"Vietnamese"/);
 }
 
 {
@@ -4659,6 +4716,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   assert.equal(context.browserAsrEndpoint({ providerType: "xai", baseUrl: "https://api.x.ai/v1" }), "https://api.x.ai/v1/stt");
   assert.equal(context.browserAsrEndpoint({ providerType: "openai", baseUrl: "http://127.0.0.1:8000/v1" }), "http://127.0.0.1:8000/v1/audio/transcriptions");
   assert.equal(context.normalizeAsrLanguage("auto"), "");
+  assert.equal(context.normalizeAsrLanguage("vi"), "vi");
   assert.equal(context.normalizeAsrLanguage("zh"), "zh");
   assert.equal(context.normalizeAsrLanguage("zh-CN"), "zh");
   assert.equal(context.normalizeAsrLanguage("japanese"), "ja");
@@ -8769,7 +8827,7 @@ function add(tabId, candidate) {
     url: "https://x.com/jaynitx/status/2059183692569071878",
     duration: 82
   });
-  context.addPageMediaCandidate(tabId, {
+  await context.addPageMediaCandidate(tabId, {
     url: "https://video.twimg.com/amplify_video/2059183692569071878/track/init-001.m4s",
     kind: "media",
     ext: "m4s",
@@ -8779,7 +8837,7 @@ function add(tabId, candidate) {
     source: "fetch-body",
     href: "https://x.com/jaynitx/status/2059183692569071878"
   }, 0);
-  context.addPageMediaCandidate(tabId, {
+  await context.addPageMediaCandidate(tabId, {
     url: "https://video.twimg.com/amplify_video/2059183692569071878/track/00001.m4s",
     kind: "media",
     ext: "m4s",
@@ -8787,7 +8845,7 @@ function add(tabId, candidate) {
     source: "request",
     href: "https://x.com/jaynitx/status/2059183692569071878"
   }, 0);
-  context.addPageMediaCandidate(tabId, {
+  await context.addPageMediaCandidate(tabId, {
     url: "https://video.twimg.com/amplify_video/2059183692569071878/track/00002.m4s",
     kind: "media",
     ext: "m4s",
@@ -15097,7 +15155,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
     url: "https://attacker.example.test/watch",
     duration: 30
   });
-  context.addPageMediaCandidate(tabId, {
+  await context.addPageMediaCandidate(tabId, {
     url: "http://192.168.1.9/private.mp4",
     kind: "video",
     ext: "mp4",
@@ -15119,7 +15177,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
     url: "http://192.168.1.10/player",
     duration: 30
   });
-  webRequestBeforeSendHeadersListeners[0]({
+  await webRequestBeforeSendHeadersListeners[0]({
     tabId,
     url,
     requestId: "private-media-request",
@@ -15127,12 +15185,13 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
     type: "media",
     statusCode: 206
   });
+  await drainGateMicrotasks();
   let [candidate] = context.getDisplayCandidates(tabId);
   assert.equal(candidate.source, "request-headers");
   assert.equal(candidate.responseStatus, undefined, "request headers must not attest a future response status");
   assert.equal(context.resolvePreloadCandidateForStart(context.getState(tabId), candidate).url, url);
 
-  webRequestHeadersReceivedListeners[0]({
+  await webRequestHeadersReceivedListeners[0]({
     tabId,
     url,
     requestId: "private-media-request",
@@ -15147,6 +15206,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
     type: "media",
     statusCode: 206
   });
+  await drainGateMicrotasks();
   [candidate] = context.getDisplayCandidates(tabId);
   assert.equal(candidate.source, "response");
   const resolved = context.resolvePreloadCandidateForStart(context.getState(tabId), candidate);
@@ -15162,7 +15222,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
     url: "http://192.168.1.11/player",
     duration: 30
   });
-  webRequestHeadersReceivedListeners[0]({
+  await webRequestHeadersReceivedListeners[0]({
     tabId,
     url,
     requestId: "failed-private-media-request",
@@ -15170,6 +15230,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
     type: "media",
     statusCode: 404
   });
+  await drainGateMicrotasks();
   const [candidate] = context.getDisplayCandidates(tabId);
   assert.equal(context.resolvePreloadCandidateForStart(context.getState(tabId), candidate).url, url);
 }
@@ -15178,7 +15239,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
   const tabId = 993;
   const url = "http://192.168.1.12/late.mp4";
   seedPage(tabId, { url: "https://example.test/new-page", duration: 30 });
-  webRequestHeadersReceivedListeners[0]({
+  await webRequestHeadersReceivedListeners[0]({
     tabId,
     url,
     requestId: "late-old-document-response",
@@ -15189,6 +15250,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
     statusCode: 206,
     ip: "192.168.1.12"
   });
+  await drainGateMicrotasks();
   const [candidate] = context.getDisplayCandidates(tabId);
   assert.equal(context.resolvePreloadCandidateForStart(context.getState(tabId), candidate).url, url);
 }
@@ -15229,7 +15291,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
   const tabId = 996;
   const url = "http://192.168.1.14/nested-frame.mp4";
   seedPage(tabId, { url: "https://example.test/frame-tree", duration: 30 });
-  webRequestHeadersReceivedListeners[0]({
+  await webRequestHeadersReceivedListeners[0]({
     tabId,
     url,
     requestId: "nested-frame-response",
@@ -15242,6 +15304,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
     statusCode: 206,
     ip: "192.168.1.14"
   });
+  await drainGateMicrotasks();
   let [candidate] = context.getDisplayCandidates(tabId);
   assert.equal(context.resolvePreloadCandidateForStart(context.getState(tabId), candidate).url, url);
 
@@ -17915,5 +17978,564 @@ for (let tabs = 0; tabs < 8; tabs++) {
     const results = await Promise.allSettled(work);
     for (let i = 0; i < 3; i++) assert.equal(results[i].status, failures & (1 << i) ? "rejected" : "fulfilled");
     for (const tab of [0, 1]) assert.deepEqual(finished[tab], [0, 1, 2].filter(i => ((tabs >> i) & 1) === tab));
+  }
+}
+
+function drainGateMicrotasks() {
+  // Two macrotask ticks let the fire-and-forget allow-check chain fully settle.
+  return new Promise(resolve => setTimeout(resolve, 0)).then(() => new Promise(resolve => setTimeout(resolve, 0)));
+}
+
+function fireStorageChange(key) {
+  for (const listener of storageChangedListeners) {
+    listener({ [key]: { newValue: localStorageState[key] } }, "local");
+  }
+}
+
+// Allowed Site boundary: dynamic registration and webRequest/page gating (ticket 01).
+{
+  // Startup registration: defaults register exactly the three scripts with the enabled hosts' patterns.
+  const overlay = registeredContentScripts.find(script => script.id === "fuguang-overlay-bridge");
+  const sniffer = registeredContentScripts.find(script => script.id === "fuguang-page-sniffer");
+  const playerControls = registeredContentScripts.find(script => script.id === "fuguang-player-controls");
+  assert.ok(overlay, "overlay+bridge content script must be registered on startup");
+  assert.ok(sniffer, "page-sniffer content script must be registered on startup");
+  assert.ok(playerControls, "player-controls content script must be registered on startup");
+  assert.equal(overlay.runAt, "document_start");
+  assert.equal(overlay.allFrames, true);
+  assert.deepEqual(overlay.js, ["src/content/subtitle-preset-resolver.js", "src/content/cinema-dimmer.js", "src/content/subtitle-overlay.js", "src/content/media-bridge.js"]);
+  assert.equal(sniffer.world, "MAIN");
+  assert.deepEqual(sniffer.js, ["src/content/page-sniffer.js"]);
+  assert.equal(playerControls.world, "ISOLATED");
+  assert.equal(playerControls.runAt, "document_start");
+  assert.equal(playerControls.allFrames, true);
+  assert.deepEqual(playerControls.js, ["src/content/player-controls.js"]);
+  assert.equal(overlay.persistAcrossSessions, true);
+  for (const pattern of ["https://*.bilibili.com/*", "https://*.youtube.com/*", "http://*.b23.tv/*"]) {
+    assert.ok(overlay.matches.includes(pattern), `startup matches include ${pattern}`);
+    assert.ok(sniffer.matches.includes(pattern), `sniffer matches include ${pattern}`);
+    assert.ok(playerControls.matches.includes(pattern), `player-controls matches include ${pattern}`);
+  }
+  assert.equal(overlay.matches.some(pattern => pattern.includes("example-work.test")), false,
+    "non-allowed hosts must not be registered");
+}
+
+{
+  // Non-allowed tab hosts are suppressed: zero webRequest candidates on a work dashboard.
+  const workTabId = 9800;
+  seedPage(workTabId, { title: "Work dashboard", url: "https://example-work.test/dashboard", duration: 0 });
+  await webRequestBeforeSendHeadersListeners[0]({
+    tabId: workTabId,
+    url: "https://media-work.test/clip.mp4",
+    requestId: "work-media-1",
+    requestHeaders: [{ name: "Accept", value: "video/*" }],
+    type: "media"
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await webRequestHeadersReceivedListeners[0]({
+    tabId: workTabId,
+    url: "https://media-work.test/clip.mp4",
+    requestId: "work-media-2",
+    responseHeaders: [{ name: "Content-Type", value: "video/mp4" }],
+    type: "media",
+    statusCode: 200
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await context.handleMessage({
+    type: "FUGUANG_PAGE_MEDIA_FOUND",
+    media: { url: "https://media-work.test/clip.mp4", source: "media-element", kind: "video", ext: "mp4" }
+  }, { tab: { id: workTabId }, frameId: 0 });
+  assert.equal(context.getDisplayCandidates(workTabId).length, 0,
+    "a non-allowed tab must accumulate zero media candidates");
+
+  // An allowed host still captures.
+  const allowedTabId = 9801;
+  seedPage(allowedTabId, { title: "Bilibili", url: "https://www.bilibili.com/video/BVTest", duration: 30 });
+  await webRequestHeadersReceivedListeners[0]({
+    tabId: allowedTabId,
+    url: "https://upos.example.test/BVTest/master.m3u8",
+    requestId: "allowed-media-1",
+    responseHeaders: [{ name: "Content-Type", value: "application/vnd.apple.mpegurl" }],
+    type: "media",
+    statusCode: 200
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(
+    context.getDisplayCandidates(allowedTabId).some(candidate => candidate.url === "https://upos.example.test/BVTest/master.m3u8"),
+    true,
+    "an allowed host must still capture media candidates"
+  );
+}
+
+{
+  // After disabling the built-in site, its hosts stop capturing.
+  const settings = await context.FuguangSiteAllowlist.loadSettings();
+  await context.FuguangSiteAllowlist.saveSettings({
+    ...settings,
+    allowedSiteIds: settings.allowedSiteIds.filter(id => id !== "bilibili")
+  });
+  fireStorageChange(context.FuguangSiteAllowlist.STORAGE_KEY);
+  await drainGateMicrotasks();
+  const disabledTabId = 9802;
+  seedPage(disabledTabId, { title: "Bilibili disabled", url: "https://www.bilibili.com/video/BVOff", duration: 30 });
+  await webRequestHeadersReceivedListeners[0]({
+    tabId: disabledTabId,
+    url: "https://upos.example.test/BVOff/master.m3u8",
+    requestId: "disabled-media-1",
+    responseHeaders: [{ name: "Content-Type", value: "application/vnd.apple.mpegurl" }],
+    type: "media",
+    statusCode: 200
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(
+    context.getDisplayCandidates(disabledTabId).some(candidate => candidate.url === "https://upos.example.test/BVOff/master.m3u8"),
+    false,
+    "a disabled built-in site must stop capturing media"
+  );
+  assert.equal(
+    registeredContentScripts.find(script => script.id === "fuguang-overlay-bridge")?.matches
+      .some(pattern => pattern.includes("bilibili")),
+    false,
+    "the disabled site's patterns must be gone from the registration"
+  );
+  // Restore defaults for later blocks.
+  await context.FuguangSiteAllowlist.saveSettings(settings);
+  fireStorageChange(context.FuguangSiteAllowlist.STORAGE_KEY);
+  await drainGateMicrotasks();
+}
+
+{
+  // One-click current-site enable: unknown host becomes a custom entry, then scripts get injected.
+  const injections = [];
+  const originalExecuteScript = chrome.scripting.executeScript;
+  const originalTabsGet = chrome.tabs.get;
+  chrome.scripting.executeScript = async injection => {
+    injections.push(injection);
+    return [];
+  };
+  const freshTabId = 9803;
+  chrome.tabs.get = async () => ({ id: freshTabId, title: "Niche", url: "https://niche-videos.test/watch/1" });
+  try {
+    const response = await context.handleMessage({ type: "FUGUANG_ENABLE_CURRENT_SITE", tabId: freshTabId });
+    assert.ok(response.siteId, "enabling the current site returns its new site id");
+    const settings = await context.FuguangSiteAllowlist.loadSettings();
+    assert.ok(
+      settings.customAllowedSites.some(site => site.domain === "niche-videos.test" && site.enabled),
+      "the current tab's domain must be persisted as an enabled custom site"
+    );
+    const registered = registeredContentScripts.find(script => script.id === "fuguang-overlay-bridge");
+    assert.ok(registered.matches.includes("https://*.niche-videos.test/*"),
+      "the new custom domain must appear in the registered match patterns");
+    assert.equal(injections.length >= 4, true, "overlay, bridge, player-controls, and sniffer are injected into the tab");
+    assert.ok(injections.some(injection => injection.files?.includes("src/content/page-sniffer.js")),
+      "the page sniffer is injected immediately");
+    assert.ok(injections.some(injection => injection.files?.includes("src/content/player-controls.js")),
+      "the player-controls script is injected immediately");
+  } finally {
+    chrome.scripting.executeScript = originalExecuteScript;
+    chrome.tabs.get = originalTabsGet;
+  }
+}
+
+{
+  // Soft-caption job record flows through the existing translation-only retry path:
+  // pipeline "soft-caption", chunk statuses seeded at asr_done, then offscreen start.
+  const modelSettingsVersion = vm.runInContext("MODEL_SETTINGS_VERSION", context);
+  const originalLocalGet = chrome.storage.local.get;
+  const originalLocalSet = chrome.storage.local.set;
+  const originalSyncRemove = chrome.storage.sync.remove;
+  const originalTranslate = context.translateBrowserSegments;
+  const originalTranscribe = context.transcribeBrowserAudioChunk;
+  const originalFunAsr = context.transcribeDashScopeFunAsrFile;
+  const originalEnsureSubtitleOverlay = context.ensureSubtitleOverlay;
+  const originalAttachBrowserJobVttIfReady = context.attachBrowserJobVttIfReady;
+  const stored = {
+    modelSettingsVersion,
+    selectedAsrProfileId: "openai_whisper",
+    selectedLlmProfileId: "test_llm",
+    targetLanguage: "zh-CN",
+    asrProfiles: [
+      { id: "openai_whisper", name: "OpenAI Whisper", providerType: "openai", baseUrl: "https://api.openai.com/v1", model: "whisper-1", apiKey: "asr-key" }
+    ],
+    llmProfiles: [
+      { id: "test_llm", name: "Test LLM", providerType: "openai", baseUrl: "https://llm.current/v1", model: "current-llm", apiKey: "llm-key" }
+    ],
+    translationWorkers: 1
+  };
+  let asrCalls = 0;
+  let funAsrCalls = 0;
+  chrome.storage.local.get = async () => stored;
+  chrome.storage.local.set = async () => {};
+  chrome.storage.sync.remove = async () => {};
+  context.translateBrowserSegments = async segments =>
+    segments.map(segment => ({ ...segment, text: `译文-${segment.text}` }));
+  context.transcribeBrowserAudioChunk = async () => {
+    asrCalls += 1;
+    return [];
+  };
+  context.transcribeDashScopeFunAsrFile = async () => {
+    funAsrCalls += 1;
+    return {};
+  };
+  context.ensureSubtitleOverlay = async () => {};
+  context.attachBrowserJobVttIfReady = async () => {};
+  try {
+    const cues = [
+      { start: 0, end: 10, text: "第一段原文" },
+      { start: 10, end: 30, text: "第二段原文" }
+    ];
+    const chunks = context.partitionCuesIntoChunks(cues, 60);
+    assert.equal(chunks.length, 1, JSON.stringify(chunks));
+    const runtimeMessageCount = taskRuntimeSent.length;
+    context.setTabStatus(4030, {
+      page: { title: "Soft source", url: "https://example.test/watch/soft-caption" },
+      context: { href: "https://example.test/watch/soft-caption" },
+      softCaptionProbe: {
+        href: "https://example.test/watch/soft-caption",
+        payloads: [{
+          platform: "bilibili",
+          kind: "subtitleBody",
+          language: "",
+          source: "page-state",
+          cues
+        }],
+        receivedAt: Date.now()
+      }
+    });
+    const result = await context.startSoftCaptionPreload(
+      4030,
+      { url: "https://media.example.test/soft.mp4", kind: "video", ext: "mp4", duration: 30 },
+      context.getState(4030),
+      "https://example.test/watch/soft-caption",
+      { title: "Soft source", pageUrl: "https://example.test/watch/soft-caption", sourceUrl: "" },
+      {
+        asr: { providerType: "openai", baseUrl: "https://api.openai.com/v1", model: "whisper-1", apiKey: "asr-key" },
+        translation: { providerType: "openai", baseUrl: "https://llm.current/v1", model: "current-llm", apiKey: "llm-key" },
+        targetLanguage: "zh-CN",
+        asrWorkers: 1,
+        workers: 1,
+        chunkSeconds: 60
+      }
+    );
+    assert.equal(result.accepted, true);
+    assert.equal(result.pending, true);
+    assert.equal(result.job.pipeline, "soft-caption");
+    assert.equal(result.job.translation.asrWorkers, 0);
+    assert.equal(result.job.translation.chunkStatuses.length, 1);
+    assert.equal(result.job.translation.chunkStatuses[0].stage, "asr_done");
+    assert.equal(result.job.translation.chunkStatuses[0].sourceCount, chunks[0].segments.length);
+    assert.equal(asrCalls, 0, "soft-caption jobs must not run ASR");
+    assert.equal(funAsrCalls, 0);
+    assert.ok(taskRuntimeSent.slice(runtimeMessageCount).some(message =>
+      message.type === "FUGUANG_TASK_RUNTIME_START_JOB"
+      && message.snapshot?.job?.id === result.job.id
+    ));
+    assert.equal(result.job.metadata.softCaption.platform, "bilibili");
+    context.softCaptionTestId = result.job.id;
+    const record = vm.runInContext("browserPreloadJobs.get(softCaptionTestId)", context);
+    assert.equal(record.sourceSegmentsByChunk.get(0).length, chunks[0].segments.length);
+    assert.equal(record.sourceSegmentsByChunk.get(0)[0].text, "第一段原文");
+    vm.runInContext("browserPreloadJobs.delete(softCaptionTestId); delete softCaptionTestId;", context);
+  } finally {
+    chrome.storage.local.get = originalLocalGet;
+    chrome.storage.local.set = originalLocalSet;
+    chrome.storage.sync.remove = originalSyncRemove;
+    context.translateBrowserSegments = originalTranslate;
+    context.transcribeBrowserAudioChunk = originalTranscribe;
+    context.transcribeDashScopeFunAsrFile = originalFunAsr;
+    context.ensureSubtitleOverlay = originalEnsureSubtitleOverlay;
+    context.attachBrowserJobVttIfReady = originalAttachBrowserJobVttIfReady;
+  }
+}
+
+{
+  // QUERY_PLAYER_STATE: a cheap snapshot with no extraction or injection side effects.
+  const queryTabId = 9804;
+  const response = await context.handleMessage({ type: "FUGUANG_QUERY_PLAYER_STATE", tabId: queryTabId });
+  assert.equal(response.overlayEnabled, true, "the overlay defaults to enabled when storage is empty");
+  assert.equal(response.job, null, "a tab without state or job records reports no active job");
+
+  const originalSyncGet = chrome.storage.sync.get;
+  chrome.storage.sync.get = async () => ({ subtitleOverlayEnabled: false });
+  try {
+    const disabled = await context.handleMessage({ type: "FUGUANG_QUERY_PLAYER_STATE", tabId: queryTabId });
+    assert.equal(disabled.overlayEnabled, false, "the stored overlay toggle is reported back");
+  } finally {
+    chrome.storage.sync.get = originalSyncGet;
+  }
+
+  const state = context.getState(queryTabId);
+  state.page = { url: "https://example.test/watch/player-state" };
+  state.preloadJob = {
+    id: "player-state-job",
+    status: "running",
+    stage: "translation",
+    error: "",
+    metadata: { pageUrl: "https://example.test/watch/player-state" }
+  };
+  const withJob = await context.handleMessage({ type: "FUGUANG_QUERY_PLAYER_STATE", tabId: queryTabId });
+  assert.equal(withJob.job?.id, "player-state-job", "the visible job snapshot is returned");
+  assert.equal(withJob.job?.stage, "translation");
+  assert.equal(withJob.job?.status, "running");
+  vm.runInContext(`tabState.delete(${queryTabId})`, context);
+}
+
+{
+  // PAGE_SOFT_CAPTIONS stores the latest validated probe payload in tab state.
+  const tabId = 4031;
+  await context.handleMessage({
+    type: "FUGUANG_PAGE_SOFT_CAPTIONS",
+    softCaptions: {
+      href: "https://www.bilibili.com/video/BV1Soft",
+      payloads: [
+        {
+          platform: "bilibili",
+          kind: "subtitleBody",
+          language: "",
+          source: "page-state",
+          cues: [
+            { start: 0, end: 2, text: "<i>你好</i>" },
+            { start: 2, end: 4, text: "世界" }
+          ]
+        }
+      ]
+    }
+  }, { tab: { id: tabId }, frameId: 0 });
+  const probe = context.getState(tabId).softCaptionProbe;
+  assert.ok(probe, "probe payload must be stored in tab state");
+  assert.equal(probe.href, "https://www.bilibili.com/video/BV1Soft");
+  assert.ok(Number(probe.receivedAt) > 0);
+  const payload = probe.payloads[0];
+  assert.equal(payload.platform, "bilibili");
+  assert.equal(payload.cues.length, 1, "adjacent rolling cues are merged during validation");
+  assert.equal(payload.cues[0].text, "你好世界", "probe cues are validated and cleaned before storage");
+}
+
+{
+  // An already-Vietnamese track with source language auto skips translation entirely.
+  const modelSettingsVersion = vm.runInContext("MODEL_SETTINGS_VERSION", context);
+  const originalLocalGet = chrome.storage.local.get;
+  const originalLocalSet = chrome.storage.local.set;
+  const originalSyncRemove = chrome.storage.sync.remove;
+  const originalTranslate = context.translateBrowserSegments;
+  const originalEnsureSubtitleOverlay = context.ensureSubtitleOverlay;
+  const originalAttachBrowserJobVttIfReady = context.attachBrowserJobVttIfReady;
+  const stored = {
+    modelSettingsVersion,
+    selectedAsrProfileId: "openai_whisper",
+    selectedLlmProfileId: "test_llm",
+    targetLanguage: "vi",
+    asrProfiles: [
+      { id: "openai_whisper", name: "OpenAI Whisper", providerType: "openai", baseUrl: "https://api.openai.com/v1", model: "whisper-1", apiKey: "asr-key" }
+    ],
+    llmProfiles: [
+      { id: "test_llm", name: "Test LLM", providerType: "openai", baseUrl: "https://llm.current/v1", model: "current-llm", apiKey: "llm-key" }
+    ],
+    translationWorkers: 1
+  };
+  let translationCalls = 0;
+  chrome.storage.local.get = async () => stored;
+  chrome.storage.local.set = async () => {};
+  chrome.storage.sync.remove = async () => {};
+  context.translateBrowserSegments = async segments => {
+    translationCalls += 1;
+    return segments;
+  };
+  context.ensureSubtitleOverlay = async () => {};
+  context.attachBrowserJobVttIfReady = async () => {};
+  try {
+    context.setTabStatus(4032, {
+      page: { title: "Vietnamese source", url: "https://www.bilibili.com/video/BV1Viet" },
+      context: { href: "https://www.bilibili.com/video/BV1Viet" },
+      softCaptionProbe: {
+        href: "https://www.bilibili.com/video/BV1Viet",
+        payloads: [{
+          platform: "bilibili",
+          kind: "subtitleBody",
+          language: "vi",
+          source: "page-state",
+          cues: [{ start: 0, end: 8, text: "Phụ đề tiếng Việt có sẵn" }]
+        }],
+        receivedAt: Date.now()
+      }
+    });
+    const result = await context.startSoftCaptionPreload(
+      4032,
+      { url: "https://media.example.test/viet.mp4", kind: "video", ext: "mp4", duration: 8 },
+      context.getState(4032),
+      "https://www.bilibili.com/video/BV1Viet",
+      { title: "Vietnamese source", pageUrl: "https://www.bilibili.com/video/BV1Viet", sourceUrl: "" },
+      {
+        asr: { providerType: "openai", baseUrl: "https://api.openai.com/v1", model: "whisper-1", apiKey: "asr-key" },
+        translation: { providerType: "openai", baseUrl: "https://llm.current/v1", model: "current-llm", apiKey: "llm-key" },
+        targetLanguage: "vi",
+        asrWorkers: 1,
+        workers: 1,
+        chunkSeconds: 60
+      }
+    );
+    assert.equal(translationCalls, 0, "same-language tracks must skip LLM translation");
+    assert.equal(result.job.status, "completed");
+    assert.equal(result.job.translation.chunkStatuses[0].stage, "completed");
+    assert.equal(result.job.translation.vttText.includes("Phụ đề tiếng Việt có sẵn"), true, "the native track is attached as the subtitle");
+    assert.equal(result.job.translation.sourceSegments, 1);
+    assert.equal(result.job.translation.translatedSegments, 0, "no translation ran; the display falls back to the source cues");
+    context.softCaptionVietJobId = result.job.id;
+    const record = vm.runInContext("browserPreloadJobs.get(softCaptionVietJobId)", context);
+    assert.equal(record.translatedSegmentsByChunk.has(0), false, "no translated segments are stored when translation is skipped");
+    vm.runInContext("browserPreloadJobs.delete(softCaptionVietJobId); delete softCaptionVietJobId;", context);
+  } finally {
+    chrome.storage.local.get = originalLocalGet;
+    chrome.storage.local.set = originalLocalSet;
+    chrome.storage.sync.remove = originalSyncRemove;
+    context.translateBrowserSegments = originalTranslate;
+    context.ensureSubtitleOverlay = originalEnsureSubtitleOverlay;
+    context.attachBrowserJobVttIfReady = originalAttachBrowserJobVttIfReady;
+  }
+}
+
+{
+  // A stale or empty probe must not block the normal extraction start.
+  context.setTabStatus(4033, {
+    page: { title: "No captions", url: "https://example.test/watch/no-captions" },
+    context: { href: "https://example.test/watch/no-captions" },
+    softCaptionProbe: {
+      href: "https://example.test/watch/no-captions",
+      payloads: [{ platform: "bilibili", kind: "subtitleBody", language: "", source: "page-state", cues: [] }],
+      receivedAt: Date.now()
+    }
+  });
+  assert.equal(await context.startSoftCaptionPreload(
+    4033,
+    { url: "https://media.example.test/plain.mp4", kind: "video", ext: "mp4", duration: 10 },
+    context.getState(4033),
+    "https://example.test/watch/no-captions",
+    { title: "No captions", pageUrl: "https://example.test/watch/no-captions", sourceUrl: "" },
+    {
+      asr: { providerType: "openai", baseUrl: "https://api.openai.com/v1", model: "whisper-1", apiKey: "asr-key" },
+      translation: { providerType: "openai", baseUrl: "https://llm.current/v1", model: "current-llm", apiKey: "llm-key" },
+      targetLanguage: "vi",
+      asrWorkers: 1,
+      workers: 1,
+      chunkSeconds: 60
+    }
+  ), null, "an empty probe falls through to the extraction+ASR flow");
+}
+
+{
+  // Stale-probe guards: a probe for a different page identity, or one older than the
+  // freshness window, must not be consumed for the current page on SPA feeds.
+  const cues = [{ start: 0, end: 10, text: "stale track" }];
+  const modelConfig = {
+    asr: { providerType: "openai", baseUrl: "https://api.openai.com/v1", model: "whisper-1", apiKey: "asr-key" },
+    translation: { providerType: "openai", baseUrl: "https://llm.current/v1", model: "current-llm", apiKey: "llm-key" },
+    targetLanguage: "zh-CN",
+    asrWorkers: 1,
+    workers: 1,
+    chunkSeconds: 60
+  };
+  const probeFor = href => ({ href, payloads: [{ platform: "bilibili", kind: "subtitleBody", language: "", source: "page-state", cues }], receivedAt: Date.now() });
+  context.setTabStatus(4034, {
+    page: { title: "Now showing B", url: "https://example.test/watch/video-b" },
+    context: { href: "https://example.test/watch/video-b" },
+    softCaptionProbe: probeFor("https://example.test/watch/video-a")
+  });
+  assert.equal(await context.startSoftCaptionPreload(
+    4034,
+    { url: "https://media.example.test/b.mp4", kind: "video", ext: "mp4", duration: 10 },
+    context.getState(4034),
+    "https://example.test/watch/video-b",
+    { title: "Now showing B", pageUrl: "https://example.test/watch/video-b", sourceUrl: "" },
+    modelConfig
+  ), null, "a probe for a different page identity is not consumed");
+
+  context.setTabStatus(4035, {
+    page: { title: "Old probe", url: "https://example.test/watch/video-c" },
+    context: { href: "https://example.test/watch/video-c" },
+    softCaptionProbe: { ...probeFor("https://example.test/watch/video-c"), receivedAt: Date.now() - 60_000 }
+  });
+  assert.equal(await context.startSoftCaptionPreload(
+    4035,
+    { url: "https://media.example.test/c.mp4", kind: "video", ext: "mp4", duration: 10 },
+    context.getState(4035),
+    "https://example.test/watch/video-c",
+    { title: "Old probe", pageUrl: "https://example.test/watch/video-c", sourceUrl: "" },
+    modelConfig
+  ), null, "a probe older than the freshness window is not consumed");
+}
+
+{
+  // Rerun ASR on a soft-caption job: no audio cache exists, so the rerun starts a new
+  // force-ASR job instead of throwing "没有可复用的音频缓存".
+  const rerunStarts = [];
+  const originalStartBestPreload = context.startBestPreload;
+  context.startBestPreload = async (tabId, candidate, options) => {
+    rerunStarts.push({ tabId, candidate, forceAsr: Boolean(options?.forceAsr) });
+    return { preload: "queued", job: { id: "forced-asr-job" } };
+  };
+  const softRecord = {
+    tabId: 3060,
+    pipeline: "soft-caption",
+    selectedCandidate: { url: "https://example.test/watch/soft" },
+    metadata: { softCaption: { platform: "bilibili", source: "page-state", language: "" } },
+    audioChunks: [],
+    job: { id: "soft-caption-rerun", pipeline: "soft-caption", status: "completed" }
+  };
+  context.softCaptionRerunRecord = softRecord;
+  vm.runInContext("browserPreloadJobs.set('soft-caption-rerun', softCaptionRerunRecord)", context);
+  context.setTabStatus(3060, { preload: "completed", preloadJob: softRecord.job, page: { url: "" }, context: { href: "" } });
+  try {
+    const result = await context.rerunAsrPreload(3060, [0], {});
+    assert.equal(result.job.id, "forced-asr-job");
+    assert.deepEqual(rerunStarts, [{ tabId: 3060, candidate: null, forceAsr: true }],
+      "a soft-caption rerun must start a new force-ASR job instead of reusing audio");
+  } finally {
+    context.startBestPreload = originalStartBestPreload;
+    vm.runInContext("browserPreloadJobs.delete('soft-caption-rerun')", context);
+    delete context.softCaptionRerunRecord;
+  }
+}
+
+{
+  // Tab-level short-video retry cooldown: a second expired-source record on the same tab
+  // within 5 minutes must not trigger another re-query retry. The real retry path runs
+  // with its collaborators stubbed (injection + poll), so the cooldown seam is exercised.
+  const originalInjectPageScript = context.injectPageScript;
+  const originalWaitShortVideoRetryPoll = context.waitShortVideoRetryPoll;
+  const injections = [];
+  context.injectPageScript = async () => { injections.push(Date.now()); };
+  context.waitShortVideoRetryPoll = async () => {};
+  const makeExpiredRecord = jobId => ({
+    tabId: 3070,
+    cancelled: false,
+    abortController: new AbortController(),
+    startedAt: Date.now(),
+    candidate: { url: "https://v26-web.douyinvod.com/video/222/tos/1111.mp4", kind: "media", ext: "mp4" },
+    job: { id: jobId, status: "running", stage: "extracting", extract: { status: "running" }, translation: { chunkStatuses: [] } }
+  });
+  const first = makeExpiredRecord("short-video-first");
+  const second = makeExpiredRecord("short-video-second");
+  context.shortVideoFirst = first;
+  context.shortVideoSecond = second;
+  vm.runInContext("browserPreloadJobs.set('short-video-first', shortVideoFirst)", context);
+  try {
+    context.failBrowserPreloadJob(first, new Error("HTTP 403"));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(injections.length, 1, "the first expiry on a fresh tab retries once");
+    vm.runInContext("browserPreloadJobs.set('short-video-second', shortVideoSecond)", context);
+    context.failBrowserPreloadJob(second, new Error("HTTP 403"));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(injections.length, 1, "a second expired record on the same tab within the cooldown does not retry");
+    context.getState(3070).shortVideoRetryUsedAt = Date.now() - 6 * 60 * 1000;
+    context.failBrowserPreloadJob(second, new Error("HTTP 403"));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(injections.length, 2, "after the cooldown a retry is allowed again");
+  } finally {
+    context.injectPageScript = originalInjectPageScript;
+    context.waitShortVideoRetryPoll = originalWaitShortVideoRetryPoll;
+    vm.runInContext("browserPreloadJobs.delete('short-video-first')", context);
+    vm.runInContext("browserPreloadJobs.delete('short-video-second')", context);
+    delete context.shortVideoFirst;
+    delete context.shortVideoSecond;
   }
 }

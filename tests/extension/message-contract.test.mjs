@@ -7,7 +7,9 @@ const files = {
   offscreen: read("extension/src/offscreen/offscreen.js"),
   overlay: read("extension/src/content/subtitle-overlay.js"),
   mediaBridge: read("extension/src/content/media-bridge.js"),
-  pageSniffer: read("extension/src/content/page-sniffer.js")
+  pageSniffer: read("extension/src/content/page-sniffer.js"),
+  playerControls: read("extension/src/content/player-controls.js"),
+  pipStage: read("extension/src/content/pip-stage.js")
 };
 const webFfmpeg = read("extension/web-ffmpeg/src/app.js");
 
@@ -24,35 +26,34 @@ assert.deepEqual(
 );
 
 const backgroundHandled = messageKeysForPattern(files.background, /case MESSAGE\.([A-Z0-9_]+):/g);
-assert.deepEqual(backgroundHandled, new Set([
-  "GET_STATUS",
-  "GET_CANDIDATES",
-  "ACTIVATE_PAGE",
-  "START_PRELOAD_AUTO",
-  "RETRY_PRELOAD",
-  "RETRY_PRELOAD_CHUNKS",
-  "RERUN_ASR_PRELOAD",
-  "RETRANSLATE_PRELOAD",
-  "RETRANSLATE_TRANSCRIPT",
-  "CANCEL_PRELOAD",
-  "CLEAR_PRELOAD_AUDIO_CACHE",
-  "CHECK_PRELOAD_JOB",
-  "GET_PRELOAD_VTT",
-  "GET_PRELOAD_TRANSCRIPT",
-  "GET_PRELOAD_DIAGNOSTICS",
-  "GET_VIDEO_STATE",
-  "ATTACH_VTT_TEXT",
-  "DETACH_PRELOAD_VTT",
-  "CLEAR_PRELOAD_SUBTITLE_STATE",
-  "SEEK_MEDIA",
-  "PAGE_MEDIA_FOUND",
-  "PAGE_CONTEXT_FOUND",
-  "OFFSCREEN_WEB_FFMPEG_PROGRESS",
-  "OFFSCREEN_WEB_FFMPEG_CHUNK_READY",
-  "OFFSCREEN_WEB_FFMPEG_COMPLETED",
-  "OFFSCREEN_WEB_FFMPEG_FAILED",
-  "UPDATE_MEDIA_HEADER_RULE_DOMAINS"
-]));
+// Every declared background message must be handled somewhere (handleMessage switch, an
+// offscreen relay, or the side-panel status port), and every handled case must correspond
+// to a declared key. These reverse invariants replace a hard-coded Set that every feature
+// had to update by hand and that merge branches had to reconstruct as a union after diverging.
+const backgroundDeclared = messageKeysForPattern(files.background, /\b([A-Z0-9_]+):\s*"FUGUANG_[A-Z0-9_]+"/g);
+// Deliberately unhandled declarations:
+// - ATTACH_VTT: sent to tabs; validated/rebound SW-side without a switch case.
+// - OFFSCREEN_* / SIDEPANEL_SUBSCRIBE / SIDEPANEL_JOB_CHANGED: port + offscreen protocols.
+const backgroundDeclaredWithoutSwitch = new Set([
+  "ATTACH_VTT",
+  "OFFSCREEN_WEB_FFMPEG_EXTRACT_AUDIO",
+  "OFFSCREEN_WEB_FFMPEG_COLLECT_SPEECH_AUDIO",
+  "OFFSCREEN_CANCEL_JOB",
+  "OFFSCREEN_GET_ACTIVE_MEDIA_HEADER_LEASES",
+  "SIDEPANEL_SUBSCRIBE",
+  "SIDEPANEL_JOB_CHANGED"
+]);
+for (const key of backgroundDeclaredWithoutSwitch) {
+  assert.ok(backgroundDeclared.has(key), `${key} must stay declared (remove it from the exception list if the key is gone)`);
+}
+const switchExpected = new Set(
+  [...backgroundDeclared].filter(key => !backgroundDeclaredWithoutSwitch.has(key))
+);
+assert.deepEqual(
+  backgroundHandled,
+  switchExpected,
+  "every declared background message must have a handleMessage case (and vice versa; update the exception list when a new port/offscreen-relay message is added)"
+);
 
 const sidepanelSent = messageKeysForPattern(files.sidepanel, /type:\s*MESSAGE\.([A-Z0-9_]+)/g);
 sidepanelSent.delete("SIDEPANEL_SUBSCRIBE");
@@ -81,8 +82,13 @@ assert.deepEqual(backgroundRuntimeSent, new Set([
 assert.equal(hasSetDifference(backgroundRuntimeSent, offscreenHandled), false);
 
 const overlayHandled = messageKeysForPattern(files.overlay, /message\?\.type === MESSAGE\.([A-Z0-9_]+)/g);
+// OPEN_PIP_STAGE and PIP_STAGE_NOTICE are consumed by the PiP Stage controller, not the overlay.
+const pipStageHandled = new Set(["OPEN_PIP_STAGE", "PIP_STAGE_NOTICE"]);
 const backgroundTabSent = messageKeysForPattern(files.background, /(?:broadcastMessageToFrames\([^,]+,\s*\{\s*type:\s*MESSAGE\.|chrome\.tabs\.sendMessage\([^,]+,\s*\{\s*type:\s*MESSAGE\.)([A-Z0-9_]+)/g);
-assert.equal(hasSetDifference(backgroundTabSent, overlayHandled), false);
+assert.equal(hasSetDifference(backgroundTabSent, new Set([...overlayHandled, ...pipStageHandled])), false);
+assert.ok(
+  /case MESSAGE\.PIP_STAGE_NOTICE:[^]*?chrome\.tabs\.sendMessage\([^]*?PIP_STAGE_NOTICE/.test(files.background),
+  "the SW relays PiP notices to the sender tab");
 
 for (const messageKey of Object.keys(backgroundMessages)) {
   const occurrences = countMessageKeyOccurrences(files.background, messageKey);
@@ -91,10 +97,12 @@ for (const messageKey of Object.keys(backgroundMessages)) {
 
 assert.deepEqual(runtimeMessagesFromMediaBridge(), new Set([
   backgroundMessages.PAGE_MEDIA_FOUND,
-  backgroundMessages.PAGE_CONTEXT_FOUND
+  backgroundMessages.PAGE_CONTEXT_FOUND,
+  backgroundMessages.PAGE_SOFT_CAPTIONS
 ]));
 assert.ok(files.pageSniffer.includes("FUGUANG_PAGE_SNIFFER_MEDIA"));
 assert.ok(files.pageSniffer.includes("FUGUANG_PAGE_SNIFFER_CONTEXT"));
+assert.ok(files.pageSniffer.includes("FUGUANG_PAGE_SNIFFER_SOFT_CAPTIONS"));
 
 const offscreenWebFfmpegRequests = new Set([
   ...files.offscreen.matchAll(/type:\s*"([^"]+)"/g)
@@ -120,7 +128,8 @@ for (const [name, source] of Object.entries(files)) {
   const known = new Set([
     ...Object.values(backgroundMessages),
     "FUGUANG_PAGE_SNIFFER_MEDIA",
-    "FUGUANG_PAGE_SNIFFER_CONTEXT"
+    "FUGUANG_PAGE_SNIFFER_CONTEXT",
+    "FUGUANG_PAGE_SNIFFER_SOFT_CAPTIONS"
   ]);
   const unknown = rawRuntimeMessages.filter(value => !known.has(value));
   assert.deepEqual(unknown, [], `${name} contains unknown Fuguang message strings`);

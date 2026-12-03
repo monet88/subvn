@@ -1,0 +1,18 @@
+{
+  "appName": {
+    "message": "SubVN - Tạo & Dịch Phụ Đề Video AI (ASR + LLM)",
+    "description": "Chrome Web Store title and extension name."
+  },
+  "appShortName": {
+    "message": "SubVN",
+    "description": "Short name used in Chrome toolbar and compact surfaces."
+  },
+  "appDescription": {
+    "message": "Tạo và dịch phụ đề tiếng Việt cho video web bằng dịch vụ ASR và LLM do người dùng cấu hình.",
+    "description": "Short description shown in Chrome Web Store and extension management."
+  },
+  "actionTitle": {
+    "message": "SubVN",
+    "description": "Extension action tooltip title."
+  }
+}

@@ -1,12 +1,125 @@
 const UI_LOCALE_STORAGE_KEY = "fuguangUiLocale";
-const DEFAULT_LOCALE = "zh";
-const LOCALES = new Set(["zh", "en"]);
+const DEFAULT_LOCALE = "vi";
+const LOCALES = new Set(["vi", "zh", "en"]);
 
 const I18N = {
+  vi: {
+    backSettings: "← Quay lại Cài đặt",
+    asrTitle: "Hướng dẫn cấu hình ASR",
+    asrDocumentTitle: "Hướng dẫn cấu hình ASR - SubVN",
+    asrLead: "API nhận dạng giọng nói (ASR) dùng để chuyển âm thanh video thành phụ đề gốc. Sau khi cấu hình xong, quay lại tab \"Tác vụ & Phụ đề\", chọn ngôn ngữ âm thanh gốc và bắt đầu.",
+    onlineApi: "API trực tuyến",
+    asrOnlineIntro: "Tiện ích có sẵn các mẫu cấu hình ASR dưới đây. Chọn mẫu tương ứng và dán API Key để dùng ngay. Bạn cũng có thể thêm cấu hình chuẩn Whisper với API Base URL, tên model và API Key.",
+    bailianConsole: "Bảng điều khiển Bailian",
+    groqConsole: "Groq Console",
+    openaiPlatform: "OpenAI Platform",
+    xaiConsole: "xAI Console",
+    inPrefix: "Tại ",
+    priceApproxPrefix: "Chi phí: khoảng ",
+    pricePrefix: "Chi phí: ",
+    createApiKeySuffix: ", tạo API Key.",
+    bailianFunAsr: "Alibaba Cloud Bailian Fun-ASR",
+    bailianKeyStep: "Tạo API Key trên bảng điều khiển Bailian.",
+    chooseFunAsrStep: "Trong mục \"Nhận dạng giọng nói (ASR)\", chọn \"Fun-ASR\".",
+    groqKeyStep: "Tạo API Key trên Groq Console.",
+    chooseGroqStep: "Trong mục \"Nhận dạng giọng nói (ASR)\", chọn \"Groq Whisper\".",
+    openaiKeyStep: "Tạo API Key trên OpenAI Platform.",
+    chooseOpenAiStep: "Trong mục \"Nhận dạng giọng nói (ASR)\", chọn \"OpenAI Whisper\".",
+    xaiKeyStep: "Tạo API Key trên xAI Console.",
+    chooseXaiStep: "Trong mục \"Nhận dạng giọng nói (ASR)\", chọn \"xAI Grok\".",
+    fillAsrKeyStep: "Dán API Key vào ô \"API Key\".",
+    saveSettingsStep: "Lưu cài đặt.",
+    funAsrPriceValue: "0.0132 CNY/phút",
+    funAsrPriceNote: "Hạn mức miễn phí cho người dùng mới và thời hạn áp dụng theo trang chính thức.",
+    groqPriceValue: "0.00067 USD/phút",
+    groqPriceHourly: "0.04 USD/giờ",
+    openaiPriceValue: "0.006 USD/phút",
+    xaiPriceValue: "0.00167 USD/phút",
+    xaiPriceHourly: "0.10 USD/giờ",
+    priceNotice: "Giá trên được quy đổi từ trang công khai tháng 5/2026 và có thể thay đổi; chi phí thực tế theo bảng điều khiển và hóa đơn từng nhà cung cấp.",
+    localDeploy: "Chạy cục bộ (Local)",
+    asrLocalLead: "Sau khi khởi chạy Speaches cục bộ, điền API Base URL là http://127.0.0.1:8000/v1.",
+    windows: "Windows",
+    mac: "Mac",
+    installDocker: "Cài đặt Docker Desktop.",
+    installNvidiaDriver: "Cài đặt hoặc cập nhật driver NVIDIA.",
+    waitDocker: "Mở Docker Desktop và chờ Docker khởi chạy xong.",
+    openPowershell: "Mở PowerShell.",
+    openTerminal: "Mở Terminal.",
+    runCommand: "Chạy lệnh dưới đây.",
+    openSpeachesDocs: "Mở http://127.0.0.1:8000/docs trên trình duyệt, thấy trang Speaches hiện ra là tiếp tục được.",
+    keepSpeachesRunning: "Giữ Docker Desktop và container speaches chạy trong lúc tạo phụ đề.",
+    pluginSettings: "Cài đặt trong tiện ích",
+    editing: "Đang chỉnh",
+    asrEditingValue: "Chọn \"Cấu hình tùy chỉnh\" hoặc bấm \"Thêm cấu hình\".",
+    profileName: "Tên cấu hình",
+    localSpeachesAsr: "Speaches ASR cục bộ",
+    apiType: "Loại API",
+    whisperCompatible: "Chuẩn Whisper",
+    apiBaseUrl: "API Base URL",
+    modelName: "Tên model",
+    vadFilter: "Bộ lọc VAD",
+    auto: "Tự động",
+    apiKey: "API Key",
+    afterSave: "Sau khi lưu",
+    asrAfterSaveValue: "Quay lại \"Tác vụ & Phụ đề\", chọn ngôn ngữ âm thanh gốc rồi bắt đầu.",
+    notes: "Lưu ý",
+    speachesFirstDownload: "Lần đầu khởi chạy Speaches sẽ tải model nên thời gian chờ lâu hơn.",
+    speachesReuseModel: "Những lần sau sẽ dùng lại model đã tải.",
+    doNotCloseDocker: "Không tắt Docker Desktop trong lúc nhận dạng phụ đề.",
+    wrongSubtitleLanguage: "Nếu sai ngôn ngữ phụ đề, hãy chọn đúng ngôn ngữ âm thanh gốc rồi chạy lại ASR.",
+    copyCommand: "Sao chép lệnh",
+    copied: "Đã sao chép",
+
+    llmTitle: "Hướng dẫn cấu hình mô hình dịch",
+    llmDocumentTitle: "Hướng dẫn cấu hình mô hình dịch - SubVN",
+    llmLead: "API mô hình dịch dùng để dịch phụ đề gốc sang ngôn ngữ đích. Sau khi cấu hình xong, quay lại \"Tác vụ & Phụ đề\" để bắt đầu hoặc dịch lại phụ đề đã có.",
+    llmTemplatesTitle: "Mẫu có sẵn",
+    llmTemplateIntro: "Tiện ích có sẵn cấu hình cho SiliconFlow, Alibaba Cloud Bailian, Volcengine và OpenRouter. Chọn mẫu tương ứng và dán API Key để dùng ngay; model mặc định đã được điền sẵn, hoặc bạn có thể nhập ID model khác được nền tảng hỗ trợ.",
+    siliconflow: "SiliconFlow",
+    bailian: "Alibaba Cloud Bailian",
+    volcengine: "Volcengine",
+    siliconflowKeyStep: "Tạo API Key trên bảng điều khiển SiliconFlow.",
+    bailianLlmKeyStep: "Tạo API Key trên bảng điều khiển Bailian.",
+    volcengineKeyStep: "Tạo API Key trên bảng điều khiển Volcengine Ark.",
+    openrouterKeyStep: "Tạo API Key trên OpenRouter.",
+    chooseSiliconflowStep: "Trong mục \"Mô hình dịch (LLM)\", chọn \"SiliconFlow\".",
+    chooseBailianLlmStep: "Trong mục \"Mô hình dịch (LLM)\", chọn \"Alibaba Cloud Bailian\".",
+    chooseVolcengineStep: "Trong mục \"Mô hình dịch (LLM)\", chọn \"Volcengine\".",
+    chooseOpenrouterStep: "Trong mục \"Mô hình dịch (LLM)\", chọn \"OpenRouter\".",
+    fillLlmKeyStep: "Dán API Key vào ô \"API Key\".",
+    chooseLlmModelStep: "Nếu muốn đổi model, chọn hoặc nhập ID model vào ô \"Tên model\".",
+    llmTemplateFreeNote: "Các nền tảng trên đều có hạn mức miễn phí cho người dùng mới hoặc model miễn phí; điều kiện áp dụng theo trang chính thức.",
+    openaiCompatibleFormat: "Chuẩn OpenAI",
+    anthropicCompatibleFormat: "Chuẩn Anthropic",
+    openaiCompatibleBody: "Dùng cho OpenAI, DeepSeek, SiliconFlow, OpenRouter và các nền tảng tương thích Chat Completions.",
+    anthropicCompatibleBody: "Dùng cho Anthropic Claude hoặc các nền tảng hỗ trợ giao diện Anthropic Messages.",
+    llmFieldsTitle: "Điền thông tin trong tiện ích",
+    customLlmTitle: "Cấu hình tùy chỉnh",
+    llmCustomIntro: "Cấu hình tùy chỉnh dùng để kết nối các dịch vụ mô hình dịch khác. Sau khi thêm cấu hình, điền định dạng API, Base URL, tên model và API Key theo tài liệu nhà cung cấp. LM Studio, Ollama hoặc công cụ chạy LLM cục bộ tương thích cũng dùng được theo cách này.",
+    llmFormatField: "Định dạng API",
+    llmBaseUrlField: "API Base URL",
+    llmModelField: "Tên model",
+    llmApiKeyField: "API Key",
+    llmProfileNameValue: "Đặt tên dễ nhớ cho riêng bạn; chỉ ảnh hưởng đến danh sách hiển thị.",
+    llmFormatValue: "Chọn \"Chuẩn OpenAI\" cho API kiểu Chat Completions; chọn \"Chuẩn Anthropic\" cho API kiểu Anthropic Messages.",
+    llmBaseUrlValue: "Điền API Base URL của nhà cung cấp. Với dịch vụ cục bộ, điền địa chỉ local như http://127.0.0.1:1234/v1 hoặc http://127.0.0.1:11434/v1.",
+    modelValue: "Điền ID model hiển thị trong bảng điều khiển, tài liệu hoặc công cụ chạy model cục bộ.",
+    apiKeyValue: "Điền API Key của dịch vụ đó; nếu dịch vụ cục bộ không kiểm tra key, có thể điền chuỗi bất kỳ.",
+    targetLanguage: "Ngôn ngữ dịch",
+    translationWorkers: "Số luồng dịch",
+    llmTargetLanguageValue: "Chọn ngôn ngữ đích cho phụ đề. Sau khi lưu, tác vụ mới và nút \"Dịch lại\" sẽ dùng ngôn ngữ này.",
+    llmWorkersValue: "Kiểm soát số nhóm phụ đề gửi song song tới mô hình dịch. Giảm xuống nếu bị giới hạn tốc độ hoặc kết quả không ổn định.",
+    llmAfterSaveValue: "Tác vụ mới sẽ dùng cấu hình dịch hiện tại; phụ đề gốc đã có có thể bấm \"Dịch lại\".",
+    llmJsonNote: "Mô hình dịch cần trả về đúng định dạng có cấu trúc như yêu cầu; một số model kiểm duyệt nội dung gắt có thể hay lỗi — hãy đổi model hoặc giảm số luồng dịch.",
+    llmRetranslateNote: "\"Dịch lại\" chỉ dùng phụ đề gốc đã có để gọi mô hình dịch, không chạy lại ASR.",
+    llmServerNote: "Giữ dịch vụ model cục bộ đang chạy trong lúc dịch phụ đề.",
+    llmTargetLanguageNote: "Chọn ngôn ngữ đích trong mục \"Ngôn ngữ dịch\", sau khi lưu các tác vụ mới và lần dịch lại sẽ áp dụng ngay."
+  },
   zh: {
     backSettings: "← 返回设置",
     asrTitle: "语音识别 API 指南",
-    asrDocumentTitle: "语音识别 API 指南 - 流声字幕",
+    asrDocumentTitle: "语音识别 API 指南 - SubVN",
     asrLead: "语音识别 API 用来把视频声音转成原文字幕。设置完成后，回到“任务与字幕”页选择原音频语言并开始抽取。",
     onlineApi: "在线 API",
     asrOnlineIntro: "插件内置以下平台 ASR 配置档案，选择对应档案模板填入 API Key 即可直接使用。也可自行添加 Whisper 兼容接口档案，需要填写接口地址、模型名称和 API Key。",
@@ -14,6 +127,9 @@ const I18N = {
     groqConsole: "Groq 控制台",
     openaiPlatform: "OpenAI 平台",
     xaiConsole: "xAI 控制台",
+    inPrefix: "在 ",
+    priceApproxPrefix: "价格：约 ",
+    pricePrefix: "价格：",
     createApiKeySuffix: "创建 API Key。",
     bailianFunAsr: "阿里云百炼 Fun-ASR",
     bailianKeyStep: "在百炼控制台创建 API Key。",
@@ -69,7 +185,7 @@ const I18N = {
     copied: "已复制",
 
     llmTitle: "翻译模型配置说明",
-    llmDocumentTitle: "翻译模型配置说明 - 流声字幕",
+    llmDocumentTitle: "翻译模型配置说明 - SubVN",
     llmLead: "翻译模型 API 用来把原文字幕翻译成目标语言。设置完成后，回到“任务与字幕”页开始抽取，或对已有原文重新翻译。",
     llmTemplatesTitle: "内置模板",
     llmTemplateIntro: "插件内置硅基流动、阿里云百炼、火山引擎和 OpenRouter 档案。选择对应模板并填入 API Key 即可使用；默认模型已填好，也可以在“模型名称”中选择或输入平台支持的模型 ID。",
@@ -116,7 +232,7 @@ const I18N = {
   en: {
     backSettings: "← Back to Settings",
     asrTitle: "Speech Recognition API Guide",
-    asrDocumentTitle: "Speech Recognition API Guide - LiuSheng Subtitles",
+    asrDocumentTitle: "Speech Recognition API Guide - SubVN",
     asrLead: "Speech recognition turns video audio into source subtitles. After setup, return to Tasks & Subtitles, choose the source language, and start extraction.",
     onlineApi: "Online API",
     asrOnlineIntro: "The extension includes these ASR profiles. Pick a template and fill in the API key to use it. You can also add a Whisper-compatible profile with a base URL, model name, and API key.",
@@ -124,7 +240,10 @@ const I18N = {
     groqConsole: "Groq console",
     openaiPlatform: "OpenAI platform",
     xaiConsole: "xAI console",
-    createApiKeySuffix: "create an API key.",
+    inPrefix: "Open the ",
+    priceApproxPrefix: "Price: about ",
+    pricePrefix: "Price: ",
+    createApiKeySuffix: " and create an API key.",
     bailianFunAsr: "Alibaba Cloud Bailian Fun-ASR",
     bailianKeyStep: "Create an API key in the Bailian console.",
     chooseFunAsrStep: "Choose Fun-ASR under Speech Recognition.",
@@ -179,7 +298,7 @@ const I18N = {
     copied: "Copied",
 
     llmTitle: "Translation Model Setup",
-    llmDocumentTitle: "Translation Model Setup - LiuSheng Subtitles",
+    llmDocumentTitle: "Translation Model Setup - SubVN",
     llmLead: "The translation model API translates source subtitles into the target language. After setup, return to Tasks & Subtitles to start extraction or retranslate existing source text.",
     llmTemplatesTitle: "Built-in Templates",
     llmTemplateIntro: "The extension includes profiles for SiliconFlow, Alibaba Cloud Bailian, Volcengine, and OpenRouter. Pick a template and fill in the API key to use it. A default model is already filled in, and you can choose or type any supported model ID in Model.",
@@ -250,7 +369,7 @@ function resolveLocale() {
   } catch {
     // Local storage may be unavailable in privacy modes.
   }
-  return browserPrefersChinese() ? "zh" : DEFAULT_LOCALE;
+  return DEFAULT_LOCALE;
 }
 
 function resolveQueryLocale() {
@@ -267,6 +386,9 @@ function normalizeLocaleCode(value) {
   if (LOCALES.has(normalized)) {
     return normalized;
   }
+  if (normalized.startsWith("vi")) {
+    return "vi";
+  }
   if (normalized.startsWith("zh")) {
     return "zh";
   }
@@ -276,25 +398,12 @@ function normalizeLocaleCode(value) {
   return "";
 }
 
-function browserPrefersChinese() {
-  const languages = [];
-  if (Array.isArray(navigator.languages)) {
-    languages.push(...navigator.languages);
-  }
-  if (navigator.language) {
-    languages.push(navigator.language);
-  }
-  return languages.length
-    ? languages.some(language => String(language || "").toLowerCase().startsWith("zh"))
-    : DEFAULT_LOCALE === "zh";
-}
-
 function applyLocale(locale) {
   const dictionary = I18N[locale] || I18N[DEFAULT_LOCALE];
   const fallback = I18N[DEFAULT_LOCALE];
   const translate = key => dictionary[key] ?? fallback[key] ?? key;
 
-  document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
+  document.documentElement.lang = locale === "vi" ? "vi" : locale === "zh" ? "zh-CN" : "en";
   document.querySelectorAll("[data-i18n]").forEach(element => {
     element.textContent = translate(element.dataset.i18n);
   });

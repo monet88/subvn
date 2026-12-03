@@ -347,7 +347,7 @@ async function extractAudioWithWebFfmpeg(message) {
       const fetchOptions = isLocalFileMediaSourceUrl(sourceUrl)
         ? { signal: message.abortSignal }
         : buildMediaFetchOptions(message);
-      response = await fetch(sourceUrl, fetchOptions);
+      response = await fetchMediaSourceWithRangeFallback(sourceUrl, fetchOptions);
     } catch (error) {
       if (isLocalFileMediaSourceUrl(sourceUrl)) {
         throw new Error(`本地媒体文件读取失败：${error.message || String(error)}。请确认文件仍可访问，并在扩展详情中允许访问文件网址。`);
@@ -443,6 +443,24 @@ function mediaFetchResponseLooksUsable(response, sourceUrl = "") {
   return isLocalFileMediaSourceUrl(sourceUrl) &&
     Number(response?.status || 0) === 0 &&
     typeof response?.arrayBuffer === "function";
+}
+
+function hasRangeRequestHeader(headers = {}) {
+  // normalizeRequestHeaders strips Range by design, so inspect raw keys.
+  return Object.keys(headers || {}).some(key => String(key).toLowerCase() === "range");
+}
+
+async function fetchMediaSourceWithRangeFallback(sourceUrl, fetchOptions = {}) {
+  const response = await fetch(sourceUrl, fetchOptions);
+  if (
+    isLocalFileMediaSourceUrl(sourceUrl) ||
+    mediaFetchResponseLooksUsable(response, sourceUrl) ||
+    hasRangeRequestHeader(fetchOptions?.headers)
+  ) {
+    return response;
+  }
+  const rangeHeaders = { ...normalizeRequestHeaders(fetchOptions?.headers), Range: "bytes=0-" };
+  return fetch(sourceUrl, { ...fetchOptions, headers: rangeHeaders });
 }
 
 function getLocalMediaExtractor() {

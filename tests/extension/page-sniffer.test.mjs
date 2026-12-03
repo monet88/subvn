@@ -109,6 +109,60 @@ const source = fs.readFileSync(new URL("../../extension/src/content/page-sniffer
 }
 
 {
+  // The soft-caption scan reads platform captions, merges rolling cues, and never
+  // re-reads the extension's own injected track.
+  const ownTrack = { label: "SubVN", mode: "showing", cues: [{ startTime: 0, endTime: 5, text: "own output" }] };
+  const legacyOwnTrack = { label: "流声字幕", mode: "showing", cues: [{ startTime: 20, endTime: 25, text: "legacy own output" }] };
+  const platformTrack = {
+    label: "CC",
+    mode: "showing",
+    cues: [
+      { startTime: 0, endTime: 2, text: "<i>你好</i>" },
+      { startTime: 2, endTime: 4, text: "世界" },
+      { startTime: 5, endTime: 9, text: "second line" }
+    ]
+  };
+  const harness = createHarness({
+    locationHref: "https://www.bilibili.com/video/BV1SoftCaption",
+    mediaElements: [{
+      tagName: "VIDEO",
+      textTracks: [ownTrack, legacyOwnTrack, platformTrack]
+    }],
+    windowOverrides: {
+      __INITIAL_STATE__: {
+        videoData: {
+          bvid: "BV1SoftCaption",
+          subtitle: { subtitles: [{ body: [{ from: 0.5, to: 1.5, content: "平台第一句" }] }] }
+        }
+      }
+    }
+  });
+  vm.runInContext(source, harness.context, { filename: "page-sniffer.js" });
+
+  const soft = harness.messages.filter(message => message.type === "FUGUANG_PAGE_SNIFFER_SOFT_CAPTIONS")
+    .map(message => message.softCaptions);
+  assert.ok(soft.length > 0, "the periodic soft-caption scan must post its payloads");
+  const payloads = soft[soft.length - 1].payloads;
+  const bilibiliPayload = payloads.find(payload => payload.platform === "bilibili");
+  const html5Payload = payloads.find(payload => payload.platform === "html5");
+  assert.ok(bilibiliPayload, JSON.stringify(payloads));
+  assert.ok(bilibiliPayload.cues.some(cue => cue.text === "平台第一句"));
+  assert.ok(html5Payload, JSON.stringify(payloads));
+  // Raw cues travel as-is; the service worker validates, strips tags and merges
+  // rolling lines via probeSoftCaptionCues before the payload becomes usable.
+  assert.equal(
+    html5Payload.cues.some(cue => cue.text === "own output"),
+    false,
+    "the probe must ignore the extension's own injected track"
+  );
+  assert.equal(
+    html5Payload.cues.some(cue => cue.text === "legacy own output"),
+    false,
+    "the probe must also ignore tracks carrying the legacy own-track label"
+  );
+}
+
+{
   const staleAudioUrl = "https://upos-sz-mirror.example.test/41176599114-1-30232.m4s";
   const currentAudioUrl = "https://upos-sz-mirror.example.test/37852677660-1-30232.m4s";
   const requestedUrls = [];
