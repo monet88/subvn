@@ -203,6 +203,8 @@ const dashManifestParserSource = fs.readFileSync(new URL("../../extension/src/sh
   .replace("export const FuguangDashManifestParser =", "var FuguangDashManifestParser =");
 const bilibiliMediaAdapterSource = fs.readFileSync(new URL("../../extension/src/background/site-adapters/bilibili-media-adapter.js", import.meta.url), "utf8")
   .replace("export const FuguangBilibiliMediaAdapter =", "var FuguangBilibiliMediaAdapter =");
+const shortVideoMediaAdapterSource = fs.readFileSync(new URL("../../extension/src/background/site-adapters/short-video-media-adapter.js", import.meta.url), "utf8")
+  .replace("export const FuguangShortVideoMediaAdapter =", "var FuguangShortVideoMediaAdapter =");
 const xTwitterMediaAdapterSource = fs.readFileSync(new URL("../../extension/src/background/site-adapters/x-twitter-media-adapter.js", import.meta.url), "utf8")
   .replace("export const FuguangXTwitterMediaAdapter =", "var FuguangXTwitterMediaAdapter =");
 const youtubeMediaAdapterSource = fs.readFileSync(new URL("../../extension/src/background/site-adapters/youtube-media-adapter.js", import.meta.url), "utf8")
@@ -213,6 +215,7 @@ const mediaSourceResolversSource = fs.readFileSync(new URL("../../extension/src/
   .replace('import { FuguangDashManifestParser } from "./dash-manifest-parser.js";\n', "")
   .replace('import { FuguangBilibiliMediaAdapter } from "./site-adapters/bilibili-media-adapter.js";\n', "")
   .replace('import { FuguangXTwitterMediaAdapter } from "./site-adapters/x-twitter-media-adapter.js";\n', "")
+  .replace('import { FuguangShortVideoMediaAdapter } from "./site-adapters/short-video-media-adapter.js";\n', "")
   .replace('import { FuguangYoutubeMediaAdapter } from "./site-adapters/youtube-media-adapter.js";\n\n', "")
   .replace("export const FuguangMediaSourceResolvers =", "var FuguangMediaSourceResolvers =");
 const mediaCandidatesSource = fs.readFileSync(new URL("../../extension/src/background/browser-media-candidates.js", import.meta.url), "utf8")
@@ -220,6 +223,7 @@ const mediaCandidatesSource = fs.readFileSync(new URL("../../extension/src/backg
   .replace('import { FuguangMediaAssetModel } from "./media-asset-model.js";\n', "")
   .replace('import { FuguangMediaSourceResolvers } from "./media-source-resolvers.js";\n\n', "")
   .replace('import { FuguangMediaSourceResolvers } from "./media-source-resolvers.js";\n', "")
+  .replace('import { FuguangShortVideoMediaAdapter } from "./site-adapters/short-video-media-adapter.js";\n', "")
   .replace("export const FuguangBrowserMediaCandidates =", "var FuguangBrowserMediaCandidates =");
 const modelProfilesSource = fs.readFileSync(new URL("../../extension/src/background/browser-model-profiles.js", import.meta.url), "utf8")
   .replace('import { FuguangBrowserAsrProvider } from "./browser-asr-provider.js";\n\n', "")
@@ -257,6 +261,7 @@ const source = fs.readFileSync(new URL("../../extension/src/background/service-w
   .replace('import { FuguangBrowserTranslationPipeline } from "./browser-translation-pipeline.js";\n', "")
   .replace('import { FuguangJobStore } from "./job-store.js";\n', "")
   .replace('import { FuguangMediaHeaderRules } from "./media-header-rules.js";\n', "")
+  .replace('import { FuguangShortVideoMediaAdapter } from "./site-adapters/short-video-media-adapter.js";\n', "")
   .replace('import { FuguangJobContract } from "../shared/job-contract.js";\n', "")
   .replace('import { FuguangTaskRuntimeProtocol } from "../shared/task-runtime-protocol.js";\n', "");
 
@@ -276,6 +281,8 @@ vm.runInContext(dashManifestParserSource, context, { filename: "dash-manifest-pa
 Object.assign(context, context.FuguangDashManifestParser);
 vm.runInContext(bilibiliMediaAdapterSource, context, { filename: "bilibili-media-adapter.js" });
 Object.assign(context, context.FuguangBilibiliMediaAdapter);
+vm.runInContext(shortVideoMediaAdapterSource, context, { filename: "short-video-media-adapter.js" });
+Object.assign(context, context.FuguangShortVideoMediaAdapter);
 vm.runInContext(xTwitterMediaAdapterSource, context, { filename: "x-twitter-media-adapter.js" });
 Object.assign(context, context.FuguangXTwitterMediaAdapter);
 vm.runInContext(youtubeMediaAdapterSource, context, { filename: "youtube-media-adapter.js" });
