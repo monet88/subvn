@@ -20,5 +20,5 @@ Before touching `extension/src/background/service-worker.js` (~10k lines), read 
 
 ## Environment notes
 
-- **Remotes**: `origin` is the user's fork (`monet88/liusheng-subtitles`) — push here. `upstream` (`Liu-Bot24/liusheng-subtitles`) is READ-only for this account; never push to it, fork instead.
+- **Remotes**: `origin` is the user's fork (`monet88/subvn`, renamed from `liusheng-subtitles`) — push here. `upstream` (`Liu-Bot24/liusheng-subtitles`) is READ-only for this account; never push to it, fork instead.
 - **Extension smoke tests**: Google Chrome branded silently ignores `--load-extension` ("not allowed in Google Chrome, ignoring"). Use Playwright's Chromium build (`chromium.launchPersistentContext` with `--load-extension` + `--disable-extensions-except`).
