@@ -41,6 +41,9 @@
 
   // ---- Pure helpers (exposed for the Node test suite) -----------------------
 
+  // PiP mode from availability facts: Document PiP only when its window API and a live
+  // captureStream both exist; canvas PiP whenever canvas drawing is not blocked by taint
+  // — including when captureStream itself failed for a non-taint reason.
   function choosePipMode({ hasDocumentPiP, captureStreamOk, canvasDrawOk }) {
     if (hasDocumentPiP && captureStreamOk) {
       return "document";
@@ -51,6 +54,7 @@
     return "unavailable";
   }
 
+  // duplicated: must stay in MAIN world (module imports unavailable); keep in sync with subtitle-overlay.js
   function parseTimestamp(value) {
     const parts = String(value || "").replace(",", ".").split(":");
     if (parts.length < 2 || parts.length > 3) {
@@ -62,6 +66,7 @@
     return hours * 3600 + minutes * 60 + seconds;
   }
 
+  // duplicated: must stay in MAIN world (module imports unavailable); keep in sync with subtitle-overlay.js
   function parseVttCues(vtt) {
     const lines = String(vtt || "").replace(/\r/g, "").split("\n");
     const cues = [];
@@ -241,25 +246,30 @@
         return;
       }
       // Tainted cross-origin media throws SecurityError here and also defeats the
-      // canvas fallback (a tainted canvas cannot captureStream), so fail fast.
+      // canvas fallback (a tainted canvas cannot captureStream), so that is the only
+      // captureStream failure treated as unavailable; anything else still allows the
+      // canvas-composited PiP path below (ticket 06: fallback when capture fails).
       let stream = null;
+      let captureTainted = false;
       try {
         stream = video.captureStream();
-      } catch {
+      } catch (error) {
         stream = null;
+        captureTainted = error?.name === "SecurityError";
       }
       const captureStreamOk = Boolean(stream && stream.getVideoTracks().length > 0);
-      if (!captureStreamOk) {
+      const locale = await readUiLocale();
+      const hasDocumentPiP = typeof window.documentPictureInPicture?.requestWindow === "function";
+      const mode = choosePipMode({
+        hasDocumentPiP,
+        captureStreamOk,
+        canvasDrawOk: !captureTainted
+      });
+      if (mode === "unavailable") {
         sendPipNotice("cors");
         return;
       }
-      let locale = "vi";
-      try {
-        locale = (await chrome.storage.local.get("fuguangUiLocale")).fuguangUiLocale === "en" ? "en" : "vi";
-      } catch {
-        // Default locale stays vi.
-      }
-      if (typeof window.documentPictureInPicture?.requestWindow === "function") {
+      if (mode === "document") {
         try {
           await openDocumentStage(video, stream, locale);
           return;
@@ -281,6 +291,14 @@
     } catch {
       sendPipNotice("openFailed");
       cleanup();
+    }
+  }
+
+  async function readUiLocale() {
+    try {
+      return (await chrome.storage.local.get("fuguangUiLocale")).fuguangUiLocale === "en" ? "en" : "vi";
+    } catch {
+      return "vi";
     }
   }
 

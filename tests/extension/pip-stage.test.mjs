@@ -41,6 +41,9 @@ test("choosePipMode picks document PiP only with both Document PiP and capture",
   assert.equal(ns.choosePipMode({ hasDocumentPiP: false, captureStreamOk: false, canvasDrawOk: true }), "canvas");
   assert.equal(ns.choosePipMode({ hasDocumentPiP: true, captureStreamOk: false, canvasDrawOk: false }), "unavailable");
   assert.equal(ns.choosePipMode({ hasDocumentPiP: false, captureStreamOk: false, canvasDrawOk: false }), "unavailable");
+  // Non-taint captureStream failure is just "no capture": the canvas cases above
+  // already cover reaching canvas PiP; taint is the only capture failure that
+  // turns canvasDrawOk false (openStage maps SecurityError → canvasDrawOk: false).
 });
 
 test("parseVttCues parses standard WEBVTT and skips invalid blocks", () => {
@@ -160,6 +163,8 @@ test("pip-stage.js source wires Document PiP, canvas fallback and full teardown"
   assert.ok(source.includes("leavepictureinpicture"), "video PiP exit tears the canvas stage down");
   assert.ok(source.includes("SecurityError"), "canvas taint errors are handled explicitly");
   assert.ok(source.includes("NotAllowedError"), "a denied Document PiP falls back to canvas PiP");
+  assert.ok(source.includes("captureTainted"), "only a SecurityError from captureStream blocks the canvas fallback");
+  assert.ok(/choosePipMode\(\{/.test(source), "openStage picks the mode through the choosePipMode helper");
   assert.ok(source.includes("lineHeight") || source.includes("1.38"), "Vietnamese line-height 1.38 is preserved");
   assert.ok(source.includes("0.72"), "the 72% width constraint is preserved");
   assert.ok(!source.includes("zh:"), "no stray Chinese locale block in this module");

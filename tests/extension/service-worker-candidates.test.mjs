@@ -18421,3 +18421,121 @@ function fireStorageChange(key) {
     }
   ), null, "an empty probe falls through to the extraction+ASR flow");
 }
+
+{
+  // Stale-probe guards: a probe for a different page identity, or one older than the
+  // freshness window, must not be consumed for the current page on SPA feeds.
+  const cues = [{ start: 0, end: 10, text: "stale track" }];
+  const modelConfig = {
+    asr: { providerType: "openai", baseUrl: "https://api.openai.com/v1", model: "whisper-1", apiKey: "asr-key" },
+    translation: { providerType: "openai", baseUrl: "https://llm.current/v1", model: "current-llm", apiKey: "llm-key" },
+    targetLanguage: "zh-CN",
+    asrWorkers: 1,
+    workers: 1,
+    chunkSeconds: 60
+  };
+  const probeFor = href => ({ href, payloads: [{ platform: "bilibili", kind: "subtitleBody", language: "", source: "page-state", cues }], receivedAt: Date.now() });
+  context.setTabStatus(4034, {
+    page: { title: "Now showing B", url: "https://example.test/watch/video-b" },
+    context: { href: "https://example.test/watch/video-b" },
+    softCaptionProbe: probeFor("https://example.test/watch/video-a")
+  });
+  assert.equal(await context.startSoftCaptionPreload(
+    4034,
+    { url: "https://media.example.test/b.mp4", kind: "video", ext: "mp4", duration: 10 },
+    context.getState(4034),
+    "https://example.test/watch/video-b",
+    { title: "Now showing B", pageUrl: "https://example.test/watch/video-b", sourceUrl: "" },
+    modelConfig
+  ), null, "a probe for a different page identity is not consumed");
+
+  context.setTabStatus(4035, {
+    page: { title: "Old probe", url: "https://example.test/watch/video-c" },
+    context: { href: "https://example.test/watch/video-c" },
+    softCaptionProbe: { ...probeFor("https://example.test/watch/video-c"), receivedAt: Date.now() - 60_000 }
+  });
+  assert.equal(await context.startSoftCaptionPreload(
+    4035,
+    { url: "https://media.example.test/c.mp4", kind: "video", ext: "mp4", duration: 10 },
+    context.getState(4035),
+    "https://example.test/watch/video-c",
+    { title: "Old probe", pageUrl: "https://example.test/watch/video-c", sourceUrl: "" },
+    modelConfig
+  ), null, "a probe older than the freshness window is not consumed");
+}
+
+{
+  // Rerun ASR on a soft-caption job: no audio cache exists, so the rerun starts a new
+  // force-ASR job instead of throwing "没有可复用的音频缓存".
+  const rerunStarts = [];
+  const originalStartBestPreload = context.startBestPreload;
+  context.startBestPreload = async (tabId, candidate, options) => {
+    rerunStarts.push({ tabId, candidate, forceAsr: Boolean(options?.forceAsr) });
+    return { preload: "queued", job: { id: "forced-asr-job" } };
+  };
+  const softRecord = {
+    tabId: 3060,
+    pipeline: "soft-caption",
+    selectedCandidate: { url: "https://example.test/watch/soft" },
+    metadata: { softCaption: { platform: "bilibili", source: "page-state", language: "" } },
+    audioChunks: [],
+    job: { id: "soft-caption-rerun", pipeline: "soft-caption", status: "completed" }
+  };
+  context.softCaptionRerunRecord = softRecord;
+  vm.runInContext("browserPreloadJobs.set('soft-caption-rerun', softCaptionRerunRecord)", context);
+  context.setTabStatus(3060, { preload: "completed", preloadJob: softRecord.job, page: { url: "" }, context: { href: "" } });
+  try {
+    const result = await context.rerunAsrPreload(3060, [0], {});
+    assert.equal(result.job.id, "forced-asr-job");
+    assert.deepEqual(rerunStarts, [{ tabId: 3060, candidate: null, forceAsr: true }],
+      "a soft-caption rerun must start a new force-ASR job instead of reusing audio");
+  } finally {
+    context.startBestPreload = originalStartBestPreload;
+    vm.runInContext("browserPreloadJobs.delete('soft-caption-rerun')", context);
+    delete context.softCaptionRerunRecord;
+  }
+}
+
+{
+  // Tab-level short-video retry cooldown: a second expired-source record on the same tab
+  // within 5 minutes must not trigger another re-query retry. The real retry path runs
+  // with its collaborators stubbed (injection + poll), so the cooldown seam is exercised.
+  const originalInjectPageScript = context.injectPageScript;
+  const originalWaitShortVideoRetryPoll = context.waitShortVideoRetryPoll;
+  const injections = [];
+  context.injectPageScript = async () => { injections.push(Date.now()); };
+  context.waitShortVideoRetryPoll = async () => {};
+  const makeExpiredRecord = jobId => ({
+    tabId: 3070,
+    cancelled: false,
+    abortController: new AbortController(),
+    startedAt: Date.now(),
+    candidate: { url: "https://v26-web.douyinvod.com/video/222/tos/1111.mp4", kind: "media", ext: "mp4" },
+    job: { id: jobId, status: "running", stage: "extracting", extract: { status: "running" }, translation: { chunkStatuses: [] } }
+  });
+  const first = makeExpiredRecord("short-video-first");
+  const second = makeExpiredRecord("short-video-second");
+  context.shortVideoFirst = first;
+  context.shortVideoSecond = second;
+  vm.runInContext("browserPreloadJobs.set('short-video-first', shortVideoFirst)", context);
+  try {
+    context.failBrowserPreloadJob(first, new Error("HTTP 403"));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(injections.length, 1, "the first expiry on a fresh tab retries once");
+    vm.runInContext("browserPreloadJobs.set('short-video-second', shortVideoSecond)", context);
+    context.failBrowserPreloadJob(second, new Error("HTTP 403"));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(injections.length, 1, "a second expired record on the same tab within the cooldown does not retry");
+    context.getState(3070).shortVideoRetryUsedAt = Date.now() - 6 * 60 * 1000;
+    context.failBrowserPreloadJob(second, new Error("HTTP 403"));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(injections.length, 2, "after the cooldown a retry is allowed again");
+  } finally {
+    context.injectPageScript = originalInjectPageScript;
+    context.waitShortVideoRetryPoll = originalWaitShortVideoRetryPoll;
+    vm.runInContext("browserPreloadJobs.delete('short-video-first')", context);
+    vm.runInContext("browserPreloadJobs.delete('short-video-second')", context);
+    delete context.shortVideoFirst;
+    delete context.shortVideoSecond;
+  }
+}

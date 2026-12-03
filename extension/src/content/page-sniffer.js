@@ -351,6 +351,7 @@
     };
   }
 
+  // duplicated: must stay in MAIN world (module imports unavailable); keep in sync with soft-captions.js
   function findBilibiliSubtitleBody(value, depth = 0, seen = new WeakSet()) {
     if (!value || typeof value !== "object" || depth > 4 || seen.has(value)) {
       return null;

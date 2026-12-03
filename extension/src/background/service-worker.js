@@ -172,6 +172,7 @@ var shortVideoItemIdsForCandidate = FuguangShortVideoMediaAdapter.shortVideoItem
 const SHORT_VIDEO_EXPIRED_RETRY_MESSAGE = "URL video đã hết hạn — đang lấy nguồn mới…";
 const SHORT_VIDEO_RETRY_POLL_INTERVAL_MS = 800;
 const SHORT_VIDEO_RETRY_POLL_ATTEMPTS = 3;
+const SHORT_VIDEO_RETRY_COOLDOWN_MS = 5 * 60 * 1000;
 var probeSoftCaptionCues = FuguangSoftCaptions.probeSoftCaptionCues;
 var languageIsVietnamese = FuguangSoftCaptions.languageIsVietnamese;
 var partitionCuesIntoChunks = FuguangSoftCaptions.partitionCuesIntoChunks;
@@ -247,6 +248,8 @@ const WEB_FFMPEG_AUDIO_CACHE_MIN_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 const BROWSER_JOB_LEDGER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const SOFT_CAPTION_PROBE_WINDOW_MS = 2500;
 const SOFT_CAPTION_PROBE_POLL_MS = 250;
+// Probes older than this were captured for a previous page/video on SPA feeds.
+const SOFT_CAPTION_PROBE_MAX_AGE_MS = 10_000;
 const BROWSER_JOB_EXECUTION_LEASE_MS = 30_000;
 const BROWSER_JOB_EXECUTION_HEARTBEAT_MS = 10_000;
 const CAPTION_POSITION_STORAGE_KEY = "captionPosition";
@@ -383,13 +386,14 @@ chrome.webRequest.onBeforeSendHeaders.addListener(
     if (isIgnoredMediaUrl(details.url)) {
       return;
     }
-    const classification = classifyUrl(details.url);
-    if (!classification) {
-      return;
-    }
     void mediaEventHostIsAllowed(details).then(allowed => {
       if (!allowed) {
         requestHeadersById.delete(details.requestId);
+        return;
+      }
+      // classifyUrl only runs for allowed hosts — the allowlist gate is the cheap filter.
+      const classification = classifyUrl(details.url);
+      if (!classification) {
         return;
       }
       addCandidate(details.tabId, {
@@ -419,12 +423,13 @@ chrome.webRequest.onBeforeRequest.addListener(
     if (isIgnoredMediaUrl(details.url)) {
       return;
     }
-    const classification = classifyUrl(details.url);
-    if (!classification) {
-      return;
-    }
     void mediaEventHostIsAllowed(details).then(allowed => {
       if (!allowed) {
+        return;
+      }
+      // classifyUrl only runs for allowed hosts — the allowlist gate is the cheap filter.
+      const classification = classifyUrl(details.url);
+      if (!classification) {
         return;
       }
       addCandidate(details.tabId, {
@@ -452,20 +457,21 @@ chrome.webRequest.onHeadersReceived.addListener(
     if (isIgnoredMediaUrl(details.url)) {
       return;
     }
-    const contentType = getHeader(details.responseHeaders, "content-type");
-    const classification = classifyUrl(details.url);
-    if (!contentType || (!classification && !isMediaContentType(contentType))) {
-      return;
-    }
-    if (!classification && isGenericBinaryContentType(contentType)) {
-      return;
-    }
-    const resolvedClassification = classification || { kind: inferKindFromContentType(contentType), ext: "" };
-    const responseHeaders = compactResponseHeaders(details.responseHeaders);
     void mediaEventHostIsAllowed(details).then(allowed => {
       if (!allowed) {
         return;
       }
+      // classifyUrl only runs for allowed hosts — the allowlist gate is the cheap filter.
+      const contentType = getHeader(details.responseHeaders, "content-type");
+      const classification = classifyUrl(details.url);
+      if (!contentType || (!classification && !isMediaContentType(contentType))) {
+        return;
+      }
+      if (!classification && isGenericBinaryContentType(contentType)) {
+        return;
+      }
+      const resolvedClassification = classification || { kind: inferKindFromContentType(contentType), ext: "" };
+      const responseHeaders = compactResponseHeaders(details.responseHeaders);
       addCandidate(details.tabId, {
         url: details.url,
         source: "response",
@@ -1160,17 +1166,12 @@ async function startSoftCaptionPreload(tabId, candidate, state, pageUrl, metadat
   }
   const probeResult = probe.result;
   const pageIdentity = pageUrl || probe.href || state.context?.href || "";
-  const start = Date.now();
-  try {
-    if (languageIsVietnamese(probeResult.language) &&
-        modelConfig.targetLanguage === "vi" &&
-        normalizeAsrLanguage(modelConfig.asr?.language) === "") {
-      return createVietnameseSoftCaptionJob(tabId, candidate, metadata, modelConfig, probeResult, pageIdentity);
-    }
-    return createSoftCaptionTranslationJob(tabId, candidate, metadata, modelConfig, probeResult, pageIdentity);
-  } finally {
-    recordSoftCaptionStartElapsed(Date.now() - start);
+  if (languageIsVietnamese(probeResult.language) &&
+      modelConfig.targetLanguage === "vi" &&
+      normalizeAsrLanguage(modelConfig.asr?.language) === "") {
+    return createVietnameseSoftCaptionJob(tabId, candidate, metadata, modelConfig, probeResult, pageIdentity);
   }
+  return createSoftCaptionTranslationJob(tabId, candidate, metadata, modelConfig, probeResult, pageIdentity);
 }
 
 async function waitForSoftCaptionProbe(tabId) {
@@ -1191,6 +1192,15 @@ function readCurrentSoftCaptionProbe(tabId) {
   if (!probe || Array.isArray(probe.payloads) === false) {
     return null;
   }
+  // SPA feeds reuse the tab state: a probe captured for a previous video must not be
+  // consumed for the current page. Accept only a fresh probe matching this page identity.
+  const currentPage = state.page?.url || state.context?.href || "";
+  if (probe.receivedAt && Date.now() - probe.receivedAt > SOFT_CAPTION_PROBE_MAX_AGE_MS) {
+    return null;
+  }
+  if (currentPage && !browserPageIdentitiesMatch(probe.href || "", currentPage)) {
+    return null;
+  }
   const payloads = probe.payloads.filter(item => Array.isArray(item?.cues) && item.cues.length);
   if (!payloads.length) {
     return null;
@@ -1200,10 +1210,6 @@ function readCurrentSoftCaptionProbe(tabId) {
     return null;
   }
   return { result, href: probe.href || "" };
-}
-
-function recordSoftCaptionStartElapsed() {
-  // Kept as a seam so start latency can be reported in diagnostics later; YAGNI on output.
 }
 
 function createVietnameseSoftCaptionJob(tabId, candidate, metadata, modelConfig, probeResult, pageIdentity) {
@@ -1248,7 +1254,7 @@ async function createSoftCaptionTranslationJob(tabId, candidate, metadata, model
   job.stage = "retry_translation";
   job.translation.chunkStatuses = chunks.map(chunk => ({
     ...createChunkStatus(chunk.index, "asr_done"),
-    status: "原文就绪",
+    status: "Bản gốc đã sẵn sàng",
     sourceCount: chunk.segments.length,
     translatedCount: 0,
     message: "Phụ đề nền tảng đã nhận — chờ dịch"
@@ -1288,7 +1294,7 @@ function createSoftCaptionJobShell(jobId, runToken, candidate, metadata, modelCo
       status: "completed",
       progress: 100,
       phase: "completed",
-      message: "使用平台字幕，跳过音频抽取和 ASR。",
+      message: "Dùng phụ đề nền tảng, bỏ qua tách âm thanh và ASR.",
       chunkCount: 0,
       availableSeconds: Math.max(0, ...probeResult.cues.map(cue => Number(cue.end) || 0)),
       duration: metadata.duration || Math.max(0, ...probeResult.cues.map(cue => Number(cue.end) || 0)),
@@ -1361,9 +1367,13 @@ function failBrowserPreloadJob(record, error) {
   if (!isCurrentBrowserPreloadRecord(record) || isBrowserJobCancelled(record)) {
     return;
   }
-  // Expired signed feed URLs (HTTP 403/410) get exactly one fresh re-query; the flag
-  // makes sure the retry itself can never loop back into another one.
-  const retrying = !record.shortVideoRetried && shouldRetryShortVideoAfterExpiry(error, record.candidate);
+  // Expired signed feed URLs (HTTP 403/410) get exactly one fresh re-query. The per-record
+  // flag keeps the retry itself from re-entering; the tab-level timestamp keeps the retry's
+  // NEW record from chaining another retry when URLs keep expiring (5-minute window).
+  const retrying = !record.shortVideoRetried &&
+    shouldRetryShortVideoAfterExpiry(error, record.candidate) &&
+    !(getState(record.tabId).shortVideoRetryUsedAt &&
+      Date.now() - getState(record.tabId).shortVideoRetryUsedAt < SHORT_VIDEO_RETRY_COOLDOWN_MS);
   if (retrying) {
     record.shortVideoRetried = true;
   }
@@ -1388,6 +1398,7 @@ async function maybeRetryShortVideoAfterExpiry(record, error) {
     return;
   }
   const state = getState(tabId);
+  state.shortVideoRetryUsedAt = Date.now();
   state.candidates = [];
   state.candidateFingerprints = new Set();
   state.lastPreloadCandidate = null;
@@ -6534,6 +6545,18 @@ async function rerunAsrPreload(tabId, chunkIndexes = [], options = {}) {
   if (!browserRecord) {
     throw new Error("后台任务状态已过期，不能复用音频重新 ASR。请重新抽取。");
   }
+  // A soft-caption job has no audio cache to rerun on; Story 14's main case is exactly
+  // "platform captions are bad, force a full ASR pass", so start a fresh force-ASR job.
+  // The candidate stays null so startBestPreload picks the tab's current media candidate;
+  // the existing start flow already detaches the old soft captions.
+  if (browserRecord.pipeline === "soft-caption" ||
+      ((!Array.isArray(browserRecord.audioChunks) || !browserRecord.audioChunks.length) &&
+        browserRecord.metadata?.softCaption)) {
+    // Stop the old soft-caption run first so its late VTT attach cannot overwrite the
+    // fresh ASR job's subtitles on the same tab.
+    supersedeBrowserPreloadRecord(browserRecord, "Đã yêu cầu chạy lại ASR.");
+    return startBestPreload(tabId, null, { forceAsr: true });
+  }
   await refreshBrowserTranslationModelConfig(browserRecord, { ...options, refreshAsrLanguage: true });
   return rerunBrowserAsrFromAudio(browserRecord, chunkIndexes);
 }
@@ -9386,7 +9409,7 @@ async function openSidePanel(tabId) {
 // replies synchronously; the actual documentPictureInPicture request continues in the page.
 async function openPipStage(tabId) {
   if (!Number.isInteger(Number(tabId)) || Number(tabId) < 0) {
-    throw new Error("当前标签页不支持 PiP Stage。");
+    throw new Error("Tab hiện tại không hỗ trợ PiP Stage.");
   }
   await chrome.scripting.executeScript({
     target: { tabId },
@@ -9460,10 +9483,9 @@ async function getAllowedSites(tabId) {
   const settings = await FuguangSiteAllowlist.loadSettings();
   const tab = tabId ? await chrome.tabs.get(tabId).catch(() => null) : null;
   const host = hostFromUrl(tab?.url || "");
-  const parsed = host
-    ? FuguangSiteAllowlist.parseCustomSiteInput(`https://${host}`)
+  const builtinSite = host
+    ? FuguangSiteAllowlist.BUILTIN_SITES.find(site => site.domains.some(domain => FuguangSiteAllowlist.hostMatchesRule(host, domain)))
     : null;
-  const builtinSiteId = parsed?.ok && parsed.builtinSiteId ? parsed.builtinSiteId : null;
   return {
     settings: {
       allowedSiteIds: settings.allowedSiteIds,
@@ -9475,7 +9497,7 @@ async function getAllowedSites(tabId) {
       url: tab?.url || "",
       host,
       allowed: host ? FuguangSiteAllowlist.isHostAllowed(host, settings) : false,
-      siteId: builtinSiteId
+      siteId: builtinSite?.id || null
     }
   };
 }

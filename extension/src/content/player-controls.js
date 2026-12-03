@@ -63,7 +63,7 @@
       resetPosition: "Về vị trí mặc định",
       dimLabel: "Làm mờ video (%)",
       pipButton: "PiP Stage",
-      pipNotice: "PiP sẽ có ở bản tiếp theo.",
+      pipNotice: "Đang mở PiP…",
       pipFailed: "Không thể mở PiP Stage.",
       hubButton: "Mở Hub quản lý"
     },
@@ -85,7 +85,7 @@
       resetPosition: "Reset position",
       dimLabel: "Dim video (%)",
       pipButton: "PiP Stage",
-      pipNotice: "PiP arrives in the next release.",
+      pipNotice: "Opening PiP…",
       pipFailed: "Could not open the PiP Stage.",
       hubButton: "Open Management Hub"
     }
