@@ -18,6 +18,12 @@ const MESSAGE = {
   DETACH_PRELOAD_VTT: "FUGUANG_DETACH_PRELOAD_VTT",
   CLEAR_PRELOAD_SUBTITLE_STATE: "FUGUANG_CLEAR_PRELOAD_SUBTITLE_STATE",
   SEEK_MEDIA: "FUGUANG_SEEK_MEDIA",
+  GET_ALLOWED_SITES: "FUGUANG_GET_ALLOWED_SITES",
+  SET_ALLOWED_SITE_ENABLED: "FUGUANG_SET_ALLOWED_SITE_ENABLED",
+  SET_CUSTOM_ALLOWED_SITE_ENABLED: "FUGUANG_SET_CUSTOM_ALLOWED_SITE_ENABLED",
+  ADD_CUSTOM_ALLOWED_SITE: "FUGUANG_ADD_CUSTOM_ALLOWED_SITE",
+  REMOVE_CUSTOM_ALLOWED_SITE: "FUGUANG_REMOVE_CUSTOM_ALLOWED_SITE",
+  ENABLE_CURRENT_SITE: "FUGUANG_ENABLE_CURRENT_SITE",
   SIDEPANEL_SUBSCRIBE: "FUGUANG_SIDEPANEL_SUBSCRIBE",
   SIDEPANEL_JOB_CHANGED: "FUGUANG_SIDEPANEL_JOB_CHANGED"
 };
@@ -284,6 +290,28 @@ const I18N = {
     settingsSaved: "Đã lưu cài đặt. Tác vụ mới sẽ dùng cấu hình này.",
     settingsSaveFailed: "Lưu cài đặt thất bại: {error}",
     settingsDisplaySaveFailed: "Đã lưu cấu hình model, nhưng cài đặt hiển thị phụ đề lưu thất bại: {error}",
+    allowedSites: "Trang được phép",
+    allowedSitesHint: "Chỉ những trang trong danh sách này mới được tiện ích gắn phụ đề và đọc nguồn media.",
+    allowedSite_bilibili: "Bilibili",
+    allowedSite_douyin: "Douyin",
+    allowedSite_youtube: "YouTube",
+    allowedSite_tiktok: "TikTok",
+    allowedSite_xiaohongshu: "Xiaohongshu / RedNote",
+    "allowedSite_x-twitter": "X (Twitter)",
+    customSitePlaceholder: "Nhập domain hoặc dán URL video",
+    addCustomSite: "Thêm trang",
+    enableCurrentSite: "Bật cho trang này",
+    removeCustomSite: "Xóa",
+    customSiteAdded: "Đã thêm trang vào danh sách được phép.",
+    customSiteRemoved: "Đã xóa trang khỏi danh sách được phép.",
+    customSiteEmpty: "Hãy nhập một domain hoặc dán liên kết video.",
+    customSiteInvalid: "Liên kết không hợp lệ. Chỉ nhận website http(s).",
+    customSiteDuplicate: "Trang này đã có trong danh sách được phép.",
+    customSiteMatchedBuiltin: "Đây là trang có sẵn: {site}. Đã bật nó thay vì thêm trùng.",
+    currentSiteEnabled: "Đã bật tiện ích cho trang hiện tại.",
+    allowedSitesActionFailed: "Thao tác danh sách trang thất bại: {error}",
+    allowedSiteDuplicateHint: "Trùng với nội dung đang nhập phía trên",
+    noActivatableSiteTab: "Trang hiện tại không phải website, không thể bật tiện ích cho trang này.",
     profileAdded: "Đã thêm cấu hình. Chỉnh sửa xong hãy bấm Lưu.",
     profileDeleted: "Đã xóa cấu hình hiện tại. Bấm Lưu để cập nhật.",
     unnamedProfile: "Cấu hình chưa đặt tên",
@@ -588,6 +616,28 @@ const I18N = {
     settingsSaved: "设置已保存。新任务会使用当前配置。",
     settingsSaveFailed: "设置没有保存成功：{error}",
     settingsDisplaySaveFailed: "模型配置已保存，新任务会使用当前配置；字幕显示设置没有保存成功：{error}",
+    allowedSites: "允许的网站",
+    allowedSitesHint: "只有此列表中的网站才会被注入字幕脚本和读取媒体源。",
+    allowedSite_bilibili: "Bilibili",
+    allowedSite_douyin: "抖音",
+    allowedSite_youtube: "YouTube",
+    allowedSite_tiktok: "TikTok",
+    allowedSite_xiaohongshu: "小红书 / RedNote",
+    "allowedSite_x-twitter": "X (Twitter)",
+    customSitePlaceholder: "输入域名或粘贴视频链接",
+    addCustomSite: "添加网站",
+    enableCurrentSite: "对当前网站启用",
+    removeCustomSite: "删除",
+    customSiteAdded: "已把网站加入允许列表。",
+    customSiteRemoved: "已从允许列表移除该网站。",
+    customSiteEmpty: "请输入域名或粘贴视频链接。",
+    customSiteInvalid: "链接无效，仅支持 http(s) 网站。",
+    customSiteDuplicate: "该网站已在允许列表中。",
+    customSiteMatchedBuiltin: "这是内置网站：{site}。已直接启用它而不是重复添加。",
+    currentSiteEnabled: "已为当前网站启用字幕功能。",
+    allowedSitesActionFailed: "允许网站列表操作失败：{error}",
+    allowedSiteDuplicateHint: "与上方输入的内容相同",
+    noActivatableSiteTab: "当前页面不是普通网站，无法为它启用功能。",
     profileAdded: "已新增档案，请按需要修改并保存。",
     profileDeleted: "已删除当前档案。保存设置后会更新本机存储。",
     unnamedProfile: "未命名档案",
@@ -892,6 +942,28 @@ const I18N = {
     settingsSaved: "Settings saved. New tasks will use this configuration.",
     settingsSaveFailed: "Settings were not saved: {error}",
     settingsDisplaySaveFailed: "Model settings were saved and new tasks will use them, but subtitle display settings were not saved: {error}",
+    allowedSites: "Allowed Sites",
+    allowedSitesHint: "Only sites in this list get subtitle scripts injected and media sources read.",
+    allowedSite_bilibili: "Bilibili",
+    allowedSite_douyin: "Douyin",
+    allowedSite_youtube: "YouTube",
+    allowedSite_tiktok: "TikTok",
+    allowedSite_xiaohongshu: "Xiaohongshu / RedNote",
+    "allowedSite_x-twitter": "X (Twitter)",
+    customSitePlaceholder: "Enter a domain or paste a video URL",
+    addCustomSite: "Add site",
+    enableCurrentSite: "Enable for this site",
+    removeCustomSite: "Remove",
+    customSiteAdded: "Site added to the allowed list.",
+    customSiteRemoved: "Site removed from the allowed list.",
+    customSiteEmpty: "Enter a domain or paste a video link.",
+    customSiteInvalid: "Invalid link. Only http(s) websites are accepted.",
+    customSiteDuplicate: "This site is already in the allowed list.",
+    customSiteMatchedBuiltin: "This is a built-in site: {site}. Enabled it instead of adding a duplicate.",
+    currentSiteEnabled: "Subtitles enabled for the current site.",
+    allowedSitesActionFailed: "Allowed-sites action failed: {error}",
+    allowedSiteDuplicateHint: "Same as the text entered above",
+    noActivatableSiteTab: "The current tab is not a website, so it cannot be enabled.",
     profileAdded: "Profile added. Edit it as needed, then save.",
     profileDeleted: "Deleted the current profile. Save settings to update local storage.",
     unnamedProfile: "Untitled profile",
@@ -1061,7 +1133,14 @@ const elements = {
   chunkMinutes: document.querySelector("#chunkMinutes"),
   funAsrLongFileHint: document.querySelector("#funAsrLongFileHint"),
   subtitleFontSize: document.querySelector("#subtitleFontSize"),
-  subtitleBackgroundOpacity: document.querySelector("#subtitleBackgroundOpacity")
+  subtitleBackgroundOpacity: document.querySelector("#subtitleBackgroundOpacity"),
+  builtinSitesList: document.querySelector("#builtinSitesList"),
+  customSitesList: document.querySelector("#customSitesList"),
+  customSiteInput: document.querySelector("#customSiteInput"),
+  addCustomSite: document.querySelector("#addCustomSite"),
+  enableCurrentSite: document.querySelector("#enableCurrentSite"),
+  allowedSitesHint: document.querySelector("#allowedSitesHint"),
+  allowedSitesMessage: document.querySelector("#allowedSitesMessage")
 };
 
 let activeTab = null;
@@ -1124,6 +1203,8 @@ let taskDetailsExpanded = false;
 let taskDetailsManuallyCollapsed = false;
 let renderedCandidateSignature = "";
 let lastActivatedTabKey = "";
+let allowedSitesState = null;
+let allowedSitesActionInFlight = false;
 // The latest address Chrome reported for the active tab; until refreshActiveTab catches up, activeTab is stale.
 let activeTabLatestNavigation = null;
 let elapsedTicker = 0;
@@ -1158,6 +1239,13 @@ elements.clearSubtitleCache.addEventListener("click", () => clearCurrentSubtitle
 elements.subtitleImportFile.addEventListener("change", () => importSubtitleFile());
 elements.toggleTaskDetails.addEventListener("click", () => toggleTaskDetails());
 elements.saveSettings.addEventListener("click", () => saveSettings());
+elements.addCustomSite.addEventListener("click", () => addCustomAllowedSiteFromInput());
+elements.customSiteInput.addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    addCustomAllowedSiteFromInput();
+  }
+});
+elements.enableCurrentSite.addEventListener("click", () => enableCurrentSiteFromPanel());
 elements.sourceLanguage.addEventListener("change", () => saveSourceLanguageSetting());
 elements.subtitleList.addEventListener("mouseenter", () => {
   subtitleListPointerInside = true;
@@ -1253,6 +1341,9 @@ function applyLocale() {
     document.querySelectorAll("[data-i18n]").forEach(element => {
       element.textContent = t(element.dataset.i18n);
     });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach(element => {
+      element.placeholder = t(element.dataset.i18nPlaceholder);
+    });
   }
   elements.localeVietnamese.classList.toggle("active", currentLocale === "vi");
   elements.localeEnglish.classList.toggle("active", currentLocale === "en");
@@ -1285,6 +1376,7 @@ function applyLocale() {
     renderProfileOptions(elements.llmProfileId, llmProfiles, elements.llmProfileId.value);
     renderSelectedProfile("llm");
   }
+  renderAllowedSites();
 }
 
 async function init() {
@@ -1503,6 +1595,198 @@ async function loadSettings() {
   renderSelectedProfile("llm");
   await persistNormalizedModelProfilesIfNeeded(localStored, selectedAsrId, selectedLlmId);
   await clearLegacySyncSettingsIfNeeded(syncStored);
+  await refreshAllowedSites();
+}
+
+async function refreshAllowedSites() {
+  const response = await send({
+    type: MESSAGE.GET_ALLOWED_SITES,
+    tabId: activeTab?.id || null
+  });
+  if (!response.ok) {
+    return;
+  }
+  allowedSitesState = response;
+  renderAllowedSites();
+}
+
+function setAllowedSitesMessage(text = "") {
+  elements.allowedSitesMessage.textContent = String(text || "").trim();
+}
+
+function siteDisplayName(site) {
+  const labelKey = `allowedSite_${site.id}`;
+  const label = t(labelKey);
+  // Built-in ids get localized labels; anything else falls back to the domain itself.
+  return label === labelKey ? site.domain || site.id : label;
+}
+
+function renderAllowedSites() {
+  if (!allowedSitesState || !elements.builtinSitesList) {
+    return;
+  }
+  const settings = allowedSitesState.settings || {};
+  const enabledIds = new Set(settings.allowedSiteIds || []);
+  const customSites = settings.customAllowedSites || [];
+  const activeTab = allowedSitesState.activeTab || {};
+  const currentInputDomain = parseDomainForDisplay(elements.customSiteInput.value);
+  const sameDomain = site => !currentInputDomain ||
+    site.domain === currentInputDomain ||
+    site.domain.endsWith(`.${currentInputDomain}`) ||
+    currentInputDomain.endsWith(`.${site.domain}`);
+
+  if (!elements.builtinSitesList.childElementCount) {
+    for (const site of allowedSitesState.builtInSites || []) {
+      const row = document.createElement("label");
+      row.className = "allowed-site-row";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.dataset.siteId = site.id;
+      checkbox.checked = enabledIds.has(site.id);
+      checkbox.addEventListener("change", () => toggleBuiltinSite(site.id, checkbox.checked));
+      const name = document.createElement("span");
+      name.textContent = siteDisplayName(site);
+      row.append(checkbox, name);
+      elements.builtinSitesList.append(row);
+    }
+  } else {
+    for (const checkbox of elements.builtinSitesList.querySelectorAll("input[data-site-id]")) {
+      checkbox.checked = enabledIds.has(checkbox.dataset.siteId);
+    }
+  }
+
+  elements.customSitesList.replaceChildren();
+  for (const site of customSites) {
+    const row = document.createElement("div");
+    row.className = "allowed-site-row";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = Boolean(site.enabled);
+    checkbox.addEventListener("change", () => toggleCustomSite(site.id, checkbox.checked));
+    const name = document.createElement("span");
+    name.textContent = site.domain;
+    if (sameDomain(site)) {
+      name.classList.add("allowed-site-duplicate");
+      name.title = t("allowedSiteDuplicateHint");
+    }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "secondary small-button";
+    remove.textContent = t("removeCustomSite");
+    remove.addEventListener("click", () => removeCustomSite(site.id));
+    row.append(checkbox, name, remove);
+    elements.customSitesList.append(row);
+  }
+  elements.enableCurrentSite.hidden = Boolean(activeTab.allowed);
+  if (activeTab.allowed) {
+    elements.enableCurrentSite.title = "";
+  } else {
+    elements.enableCurrentSite.title = activeTab.host ? `${activeTab.host}` : "";
+  }
+}
+
+function parseDomainForDisplay(rawText) {
+  const text = String(rawText || "").trim();
+  if (!text) {
+    return "";
+  }
+  try {
+    return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+async function runAllowedSitesAction(action) {
+  if (allowedSitesActionInFlight) {
+    return;
+  }
+  allowedSitesActionInFlight = true;
+  try {
+    await action();
+    await refreshAllowedSites();
+  } finally {
+    allowedSitesActionInFlight = false;
+  }
+}
+
+function describeAllowedSitesError(error) {
+  const raw = String(error?.message || error || "");
+  const reason = raw.startsWith("invalid-custom-site:") ? raw.slice("invalid-custom-site:".length) : "";
+  const keys = new Map([
+    ["empty", "customSiteEmpty"],
+    ["invalid", "customSiteInvalid"],
+    ["unsupported-scheme", "customSiteInvalid"],
+    ["invalid-domain", "customSiteInvalid"],
+    ["duplicate", "customSiteDuplicate"],
+    ["no-activatable-tab", "noActivatableSiteTab"]
+  ]);
+  return keys.has(reason) ? t(keys.get(reason)) : t("allowedSitesActionFailed", { error: formatRuntimeError(raw) });
+}
+
+async function toggleBuiltinSite(siteId, enabled) {
+  await runAllowedSitesAction(async () => {
+    const response = await send({ type: MESSAGE.SET_ALLOWED_SITE_ENABLED, siteId, enabled });
+    if (!response.ok) {
+      setAllowedSitesMessage(describeAllowedSitesError(response.error));
+      return;
+    }
+    setAllowedSitesMessage("");
+  });
+}
+
+async function toggleCustomSite(siteId, enabled) {
+  await runAllowedSitesAction(async () => {
+    const response = await send({ type: MESSAGE.SET_CUSTOM_ALLOWED_SITE_ENABLED, siteId, enabled });
+    if (!response.ok) {
+      setAllowedSitesMessage(describeAllowedSitesError(response.error));
+      return;
+    }
+    setAllowedSitesMessage("");
+  });
+}
+
+async function removeCustomSite(siteId) {
+  await runAllowedSitesAction(async () => {
+    const response = await send({ type: MESSAGE.REMOVE_CUSTOM_ALLOWED_SITE, siteId });
+    if (!response.ok) {
+      setAllowedSitesMessage(describeAllowedSitesError(response.error));
+      return;
+    }
+    setAllowedSitesMessage(t("customSiteRemoved"));
+  });
+}
+
+async function addCustomAllowedSiteFromInput() {
+  const text = elements.customSiteInput.value.trim();
+  if (!text) {
+    setAllowedSitesMessage(t("customSiteEmpty"));
+    return;
+  }
+  await runAllowedSitesAction(async () => {
+    const response = await send({ type: MESSAGE.ADD_CUSTOM_ALLOWED_SITE, text });
+    if (!response.ok) {
+      setAllowedSitesMessage(describeAllowedSitesError(response.error));
+      return;
+    }
+    elements.customSiteInput.value = "";
+    setAllowedSitesMessage(
+      response.builtinSiteId
+        ? t("customSiteMatchedBuiltin", { site: siteDisplayName({ id: response.builtinSiteId }) })
+        : t("customSiteAdded")
+    );
+  });
+}
+
+async function enableCurrentSiteFromPanel() {
+  await runAllowedSitesAction(async () => {
+    const response = await send({ type: MESSAGE.ENABLE_CURRENT_SITE, tabId: activeTab?.id || null });
+    if (!response.ok) {
+      setAllowedSitesMessage(describeAllowedSitesError(response.error));
+      return;
+    }
+    setAllowedSitesMessage(t("currentSiteEnabled"));
+  });
 }
 
 async function persistNormalizedModelProfilesIfNeeded(stored, selectedAsrId, selectedLlmId) {
