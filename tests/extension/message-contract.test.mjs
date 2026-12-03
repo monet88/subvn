@@ -7,7 +7,8 @@ const files = {
   offscreen: read("extension/src/offscreen/offscreen.js"),
   overlay: read("extension/src/content/subtitle-overlay.js"),
   mediaBridge: read("extension/src/content/media-bridge.js"),
-  pageSniffer: read("extension/src/content/page-sniffer.js")
+  pageSniffer: read("extension/src/content/page-sniffer.js"),
+  playerControls: read("extension/src/content/player-controls.js")
 };
 const webFfmpeg = read("extension/web-ffmpeg/src/app.js");
 
@@ -57,7 +58,10 @@ assert.deepEqual(backgroundHandled, new Set([
   "SET_CUSTOM_ALLOWED_SITE_ENABLED",
   "ADD_CUSTOM_ALLOWED_SITE",
   "REMOVE_CUSTOM_ALLOWED_SITE",
-  "ENABLE_CURRENT_SITE"
+  "ENABLE_CURRENT_SITE",
+  "QUERY_PLAYER_STATE",
+  "OPEN_MANAGEMENT_HUB",
+  "OPEN_PIP_STAGE"
 ]));
 
 const sidepanelSent = messageKeysForPattern(files.sidepanel, /type:\s*MESSAGE\.([A-Z0-9_]+)/g);
