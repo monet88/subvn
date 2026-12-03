@@ -234,6 +234,18 @@
             <input id="subtitleBackgroundOpacity" type="number" min="0" max="95">
           </label>
         </div>
+        <div class="settings-section-heading">
+          <h2 data-i18n="allowedSites">Trang được phép</h2>
+        </div>
+        <p id="allowedSitesHint" class="settings-hint" data-i18n="allowedSitesHint">Chỉ những trang trong danh sách này mới được tiện ích gắn phụ đề và đọc nguồn media.</p>
+        <div id="builtinSitesList" class="allowed-sites-list"></div>
+        <div class="allowed-site-add-row">
+          <input id="customSiteInput" type="text" spellcheck="false" data-i18n-placeholder="customSitePlaceholder" placeholder="Nhập domain hoặc dán URL video">
+          <button id="addCustomSite" type="button" class="secondary small-button" data-i18n="addCustomSite">Thêm trang</button>
+        </div>
+        <div id="customSitesList" class="allowed-sites-list"></div>
+        <button id="enableCurrentSite" type="button" class="secondary small-button" data-i18n="enableCurrentSite">Bật cho trang này</button>
+        <p id="allowedSitesMessage" class="settings-hint" role="status" aria-live="polite"></p>
         <button id="saveSettings" type="button" data-i18n="saveSettings">保存设置</button>
         <p id="message" class="message"></p>
       </section>
