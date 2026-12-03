@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="vi">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>流声字幕诊断导出</title>
+    <title>Xuất gói chẩn đoán - Liusheng Vietsub</title>
     <style>
       :root { color-scheme: light dark; font: 15px/1.6 system-ui, sans-serif; }
       body { max-width: 720px; margin: 48px auto; padding: 0 24px; }
@@ -14,12 +14,12 @@
     </style>
   </head>
   <body>
-    <h1>诊断导出</h1>
-    <p>输入任务 ID。诊断页会在扩展本地读取任务信息和音频缓存并生成 TAR 文件，不会通过运行时消息传输音频二进制。</p>
+    <h1>Xuất gói chẩn đoán</h1>
+    <p>Nhập ID tác vụ. Trang chẩn đoán sẽ đọc thông tin tác vụ và bộ đệm âm thanh cục bộ trong tiện ích để tạo tệp TAR mà không truyền dữ liệu nhị phân qua tin nhắn nền.</p>
     <form id="exportForm">
-      <label for="jobId">任务 ID</label>
+      <label for="jobId">ID tác vụ</label>
       <input id="jobId" name="jobId" autocomplete="off" required>
-      <button type="submit">导出诊断包</button>
+      <button type="submit">Xuất gói chẩn đoán</button>
     </form>
     <p id="status" role="status"></p>
     <script src="diagnostics.js"></script>

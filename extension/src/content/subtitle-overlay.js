@@ -123,7 +123,7 @@
       }
       const attachResult = attachVtt(
         message.vtt,
-        message.label || "流声字幕",
+        message.label || "Liusheng Vietsub",
         message.signature || "",
         preloadGeneration,
         {
@@ -219,7 +219,7 @@
     overlay.dataset.mode = nextMode;
     if (Number.isFinite(start)) {
       overlay.dataset.cueStart = String(start);
-      overlay.title = "双击跳转到这句字幕";
+      overlay.title = "Nhấp đúp để nhảy tới câu phụ đề này";
     } else {
       delete overlay.dataset.cueStart;
       overlay.removeAttribute("title");
@@ -324,7 +324,7 @@
         justify-content: center;
         left: 50%;
         letter-spacing: 0;
-        line-height: 1.25;
+        line-height: 1.38;
         max-width: calc(100vw - 32px);
         min-height: 58px;
         padding: 9px 18px 11px;
@@ -411,7 +411,7 @@
         color: #ffffff;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
         font-size: var(--fuguang-caption-font-size, 28px);
-        line-height: 1.25;
+        line-height: 1.38;
         text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
       }
 
@@ -985,7 +985,7 @@
   }
 
   function updateVttControllerMetadata(controller, label, signature, preloadGeneration, metadata = {}) {
-    controller.label = String(label || "流声字幕");
+    controller.label = String(label || "Liusheng Vietsub");
     controller.signature = String(signature || "");
     controller.preloadGeneration = normalizePreloadGeneration(preloadGeneration);
     controller.origin = normalizeSubtitleAttachmentOrigin(metadata.origin, preloadGeneration);
@@ -1225,7 +1225,7 @@
     if (controller.nativeTrackMedia !== media || !controller.nativeTrack) {
       disableNativeSubtitleTrack(controller);
       try {
-        controller.nativeTrack = nativeTracksByMedia.get(media) || media.addTextTrack("subtitles", controller.label || "流声字幕", "");
+        controller.nativeTrack = nativeTracksByMedia.get(media) || media.addTextTrack("subtitles", controller.label || "Liusheng Vietsub", "");
         controller.nativeTrackMedia = media;
         nativeTracksByMedia.set(media, controller.nativeTrack);
       } catch {

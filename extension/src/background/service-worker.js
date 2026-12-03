@@ -226,7 +226,7 @@ const CAPTION_POSITION_STORAGE_KEY = "captionPosition";
 const LEGACY_CAPTION_TOP_RATIO_KEY = "captionTopRatio";
 const DEFAULT_MODEL_SETTINGS = {
   sourceLanguage: "auto",
-  targetLanguage: "zh-CN",
+  targetLanguage: "vi",
   webFfmpegPerformance: "auto",
   asrWorkers: 1,
   translationWorkers: 3,

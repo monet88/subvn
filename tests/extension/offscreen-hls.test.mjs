@@ -4394,3 +4394,48 @@ for (const root of ["file:///D:/media/", "file:///Volumes/媒体/", "https://cdn
     }
   }
 }
+
+// Bilibili overseas CDN returns HTTP 567 on non-Range GETs; retry once with Range: bytes=0-.
+{
+  const originalFetch = context.fetch;
+  try {
+    const calls = [];
+    context.fetch = async (url, options = {}) => {
+      calls.push({ url, headers: options.headers || {} });
+      const hasRange = Object.keys(options.headers || {}).some(k => k.toLowerCase() === "range");
+      if (url.includes("567.m4s") && !hasRange) {
+        return { ok: false, status: 567, headers: new Headers() };
+      }
+      return { ok: true, status: hasRange ? 206 : 200, headers: new Headers() };
+    };
+
+    const res567 = await context.fetchMediaSourceWithRangeFallback("https://cdn.example.test/567.m4s", { headers: { Accept: "*/*" } });
+    assert.equal(res567.status, 206);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].headers.Range, "bytes=0-");
+
+    calls.length = 0;
+    const res200 = await context.fetchMediaSourceWithRangeFallback("https://cdn.example.test/ok.m4s", {});
+    assert.equal(res200.status, 200);
+    assert.equal(calls.length, 1);
+
+    calls.length = 0;
+    const resExistingRange = await context.fetchMediaSourceWithRangeFallback("https://cdn.example.test/567.m4s", { headers: { range: "bytes=0-99" } });
+    assert.equal(resExistingRange.status, 206);
+    assert.equal(calls.length, 1);
+
+    // A failing request that already carries a Range header must not be retried with a clobbering bytes=0-.
+    calls.length = 0;
+    const resFailingRanged = await context.fetchMediaSourceWithRangeFallback("https://cdn.example.test/567.m4s", { headers: { Range: "bytes=512-1023" } });
+    assert.equal(resFailingRanged.status, 206);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].headers.Range, "bytes=512-1023");
+
+    calls.length = 0;
+    const resFile = await context.fetchMediaSourceWithRangeFallback("file:///D:/clip.mp4", {});
+    assert.equal(resFile.status, 200);
+    assert.equal(calls.length, 1);
+  } finally {
+    context.fetch = originalFetch;
+  }
+}

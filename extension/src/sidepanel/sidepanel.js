@@ -27,7 +27,7 @@ const STATUS_PORT_RECONNECT_DELAYS_MS = [250, 500, 1000, 2000, 5000];
 
 const DEFAULTS = {
   sourceLanguage: "auto",
-  targetLanguage: "zh-CN",
+  targetLanguage: "vi",
   webFfmpegPerformance: "auto",
   translationWorkers: 3,
   chunkMinutes: 15,
@@ -38,9 +38,313 @@ const DEFAULTS = {
 };
 const MODEL_SETTINGS_VERSION = 5;
 const UI_LOCALE_STORAGE_KEY = "fuguangUiLocale";
-const DEFAULT_LOCALE = "zh";
-const LOCALES = new Set(["en", "zh"]);
+const DEFAULT_LOCALE = "vi";
+const LOCALES = new Set(["vi", "en", "zh"]);
 const I18N = {
+  vi: {
+    appName: "Liusheng Vietsub",
+    documentTitle: "Liusheng Vietsub",
+    appTagline: "Tạo & dịch phụ đề video bằng ASR và LLM",
+    currentTab: "Tab hiện tại",
+    languageLabel: "Ngôn ngữ",
+    tabsLabel: "Chuyển trang",
+    statusIdle: "Chờ",
+    tabTask: "Tác vụ & Phụ đề",
+    tabSettings: "Cài đặt",
+    mediaSources: "Nguồn media",
+    refreshSources: "Làm mới nguồn",
+    readingSources: "Đang đọc nguồn media trên trang này.",
+    taskTitle: "Tác vụ tải trước",
+    sourceLanguage: "Ngôn ngữ gốc",
+    sourceAuto: "Tự động nhận diện",
+    langChinese: "Tiếng Trung",
+    langEnglish: "Tiếng Anh",
+    langJapanese: "Tiếng Nhật",
+    langKorean: "Tiếng Hàn",
+    langFrench: "Tiếng Pháp",
+    langGerman: "Tiếng Đức",
+    langRussian: "Tiếng Nga",
+    langSpanish: "Tiếng Tây Ban Nha",
+    langPortuguese: "Tiếng Bồ Đào Nha",
+    langItalian: "Tiếng Ý",
+    targetVietnamese: "Tiếng Việt",
+    targetChinese: "Tiếng Trung",
+    targetEnglish: "Tiếng Anh",
+    start: "Bắt đầu",
+    startExtract: "Tạo phụ đề",
+    restartExtract: "Tạo lại",
+    retryFailed: "Thử lại phần lỗi",
+    retryFailedCount: "Thử lại phần lỗi {count}",
+    retryFailedSegmentsCount: "Thử lại ASR lỗi {count}",
+    retry: "Thử lại",
+    continueTask: "Tiếp tục",
+    retranslate: "Dịch lại phụ đề",
+    retranslateShort: "Dịch lại",
+    rerunAsr: "Chạy lại ASR",
+    stop: "Dừng",
+    clearAudio: "Xóa cache âm thanh",
+    refresh: "Làm mới",
+    fullSubtitles: "Toàn bộ phụ đề",
+    overlayOn: "Phụ đề nổi: Bật",
+    overlayOff: "Phụ đề nổi: Tắt",
+    subtitleModeTranslated: "Bản dịch",
+    subtitleModeSource: "Bản gốc",
+    subtitleModeBilingual: "Song ngữ",
+    editSubtitles: "Sửa",
+    doneEditingSubtitles: "Xong",
+    editSubtitleText: "Sửa bản dịch",
+    editSubtitleTime: "Chỉnh thời gian",
+    deleteSubtitleCue: "Xóa dòng này",
+    subtitleEditSaved: "Đã tự động lưu chỉnh sửa phụ đề.",
+    subtitleCueDeleted: "Đã xóa dòng phụ đề này.",
+    subtitleInvalidTime: "Định dạng thời gian không hợp lệ, hoặc thời gian kết thúc nhỏ hơn bắt đầu.",
+    exportSrt: "Xuất SRT",
+    importSubtitle: "Nhập",
+    clearSubtitleCache: "Xóa phụ đề",
+    taskDetails: "Hiện tác vụ",
+    collapseTask: "Thu gọn",
+    subtitlePlaceholder: "Phụ đề sẽ hiển thị tại đây.",
+    taskBoundaryNote: "* Do DRM hoặc chính sách nền tảng, một số trang như Netflix hoặc YouTube có thể không tách được âm thanh trong tiện ích.",
+    asrSettings: "Nhận dạng giọng nói (ASR)",
+    configHelpLink: "Hướng dẫn cấu hình",
+    translationModel: "Mô hình dịch (LLM)",
+    editingProfile: "Đang chỉnh",
+    addProfile: "Thêm cấu hình",
+    deleteProfile: "Xóa cấu hình",
+    profileName: "Tên cấu hình",
+    apiBaseUrl: "API Base URL",
+    modelName: "Tên model",
+    vadFilter: "Bộ lọc VAD",
+    auto: "Tự động",
+    forceOn: "Bắt buộc bật (self-hosted)",
+    off: "Tắt",
+    unsupported: "Không hỗ trợ",
+    apiKey: "API Key",
+    getApiKeyLink: "Lấy API Key",
+    modelNamePlaceholder: "Nhập hoặc chọn model ID",
+    modelListLoading: "Đang tải danh sách model...",
+    modelListLoaded: "Đã tải {count} model. Nhập hoặc chọn từ gợi ý.",
+    modelListNeedsKey: "Cần nhập API Key trước khi tải danh sách model.",
+    modelListUnavailable: "Cấu hình này không hỗ trợ tải tự động danh sách model. Hãy nhập thủ công.",
+    modelListFetchFailed: "Không tải được danh sách model: {error}",
+    apiFormat: "Định dạng API",
+    openaiFormat: "Chuẩn OpenAI",
+    anthropicFormat: "Chuẩn Anthropic",
+    whisperCompatibleAsr: "Chuẩn Whisper API",
+    funAsrCompatibleAsr: "Chuẩn Fun-ASR API",
+    targetLanguage: "Ngôn ngữ dịch",
+    webFfmpegPerformance: "Hiệu năng Web FFmpeg",
+    webFfmpegPerformanceAuto: "Tự động",
+    webFfmpegPerformanceStable: "Ưu tiên ổn định",
+    webFfmpegPerformanceFast: "Ưu tiên tốc độ",
+    translationWorkers: "Số luồng dịch",
+    chunkMinutes: "Độ dài nhóm phụ đề (phút)",
+    funAsrLongFileHint: "Fun-ASR dùng luồng file dài: âm thanh được cắt thô dưới 2 giờ rồi mới dịch.",
+    subtitleStyle: "Kiểu chữ phụ đề",
+    fontSize: "Cỡ chữ (px)",
+    backgroundOpacity: "Độ mờ nền %",
+    saveSettings: "Lưu cài đặt",
+    noTab: "Không tìm thấy tab đang hoạt động.",
+    oldJobMissing: "Tác vụ cũ không còn tồn tại. Vui lòng tạo tác vụ mới.",
+    noTrackedJob: "Chưa có tác vụ nào đang theo dõi.",
+    noTrackedPreloadJob: "Chưa có tác vụ tải trước nào đang theo dõi.",
+    backendNoJob: "Tiến trình nền không trả về chi tiết tác vụ. Hãy làm mới hoặc bắt đầu lại.",
+    tabChangedReading: "Tab hiện tại đã đổi. Đang đọc nguồn từ trang mới.",
+    tabChangedCancel: "Tab hiện tại đã đổi nên yêu cầu đã bị hủy.",
+    tabChangedIgnore: "Tab hiện tại đã đổi. Kết quả cũ đã được bỏ qua.",
+    noCandidates: "Chưa tìm thấy nguồn media dùng được. Hãy phát hoặc tải lại trang rồi thử lại.",
+    sourcesEmpty: "Không tìm thấy nguồn media khả dụng.",
+    sourcesRefreshed: "Đã làm mới {count} nguồn media.",
+    sourcesSummary: "{count} nguồn, đang chọn #{index}{hidden}.",
+    sourcesHidden: ", còn {count} nguồn ẩn",
+    unnamedMedia: "Media chưa đặt tên",
+    localMediaPermissionPrompt: "Chọn file cục bộ đang phát: {name}",
+    localMediaPermissionReady: "Đã cấp quyền file cục bộ: {name}",
+    submittingSource: "Đang gửi nguồn media đã chọn...",
+    taskSubmitted: "Đã gửi tác vụ.",
+    waitingNewSubtitles: "Đang chờ phụ đề từ tác vụ mới.",
+    startFailedNoJob: "Tiến trình nền không tạo được tác vụ. Hãy tải lại tiện ích rồi thử lại.",
+    statusCompletedWarnings: "Hoàn tất (có cảnh báo)",
+    statusCompleted: "Phụ đề đã xong",
+    statusFailed: "Tác vụ thất bại",
+    statusInterrupted: "Tác vụ bị gián đoạn, có thể tiếp tục",
+    statusCancelled: "Đã dừng",
+    statusRemoteCancellationPending: "Đã dừng cục bộ; đang chờ hủy từ xa",
+    statusRunning: "Đang xử lý",
+    jobExtractingTranslating: "Đang tách âm thanh & dịch",
+    jobAsrTranslation: "Đang tạo phụ đề",
+    jobRetryFailed: "Đang thử lại đoạn lỗi",
+    jobPreloading: "Đang tải trước âm thanh",
+    stageQueued: "Đang chờ",
+    stageExtracting: "Đang tách",
+    stageExtractingTranslating: "Tách + dịch",
+    stageAsr: "Nhận dạng giọng nói",
+    stageAsrTranslation: "Tạo phụ đề",
+    stageRetryFailed: "Thử lại lỗi",
+    stageRetryTranslation: "Dịch lại",
+    stageTranslating: "Đang dịch",
+    stageTranslated: "Xong",
+    stageCompleted: "Xong",
+    stageCancelled: "Đã dừng",
+    stageFailed: "Thất bại",
+    stageInterrupted: "Gián đoạn do nền khởi động lại",
+    stageProcessing: "Đang xử lý",
+    chunkQueued: "Chờ ASR",
+    chunkAsr: "ASR",
+    chunkAsrDone: "Chờ dịch",
+    chunkTranslation: "Đang dịch",
+    chunkCompleted: "Xong",
+    chunkPartial: "Một phần",
+    chunkFailed: "Lỗi",
+    chunkStopped: "Đã dừng",
+    metricExtract: "Tách",
+    metricAsrTranslation: "Tiến độ phụ đề",
+    metricCurrentStep: "Bước hiện tại",
+    metricChunkMinutes: "Độ dài nhóm",
+    metricLongFileChunk: "Đoạn file dài",
+    metricReady: "Âm thanh sẵn sàng",
+    metricDoneChunks: "Nhóm xong",
+    metricTranslating: "Đang dịch",
+    metricTranslationWorkers: "Luồng dịch",
+    metricFailed: "Lỗi",
+    metricElapsed: "Thời gian",
+    audioExtract: "Tách âm thanh",
+    asrTranslation: "Tiến độ phụ đề",
+    minutes: "{count} phút",
+    maxHours: "Tối đa {count} giờ",
+    maxMinutes: "Tối đa {count} phút",
+    taskSubtitle: "Tác vụ {id} · {source}",
+    noSpeech: "Không có lời thoại",
+    sourceSegments: "Gốc {count}",
+    translatedSegments: "Dịch {count}",
+    asrFailures: "{count} đoạn ASR bị lỗi",
+    attemptCount: "Lần thử {count}",
+    waitingDuration: "Đã chờ {duration}",
+    waitingFirstChunk: "Đang chờ đoạn âm thanh đầu tiên",
+    waitingFirstLongFileChunk: "Đang chờ âm thanh file dài",
+    readyAudio: "Đã có {duration} âm thanh",
+    internalChunks: "Đoạn media nội bộ {done}/{total}",
+    downloadSegments: "Đoạn media đã tải {done}/{total}",
+    completedPercent: "100%",
+    failedShort: "Lỗi",
+    jsonError: "Không đọc được JSON từ model. Hãy giảm số luồng dịch hoặc đổi model ổn định hơn.",
+    noSubtitleItems: "Model không trả về dòng phụ đề nào. Bạn có thể thử lại đoạn này.",
+    retryPreloadMessage: "Đang thử lại các đoạn lỗi...",
+    reuseSourceMessage: "Đang tiếp tục dịch...",
+    reuseAudioMessage: "Đang tiếp tục nhận dạng...",
+    continueTaskMessage: "Đang tiếp tục tác vụ...",
+    rerunAsrMessage: "Đang chạy lại ASR từ cache âm thanh; phụ đề cũ vẫn giữ tới khi có kết quả mới.",
+    retranslateOnlyMessage: "Đang dịch lại phụ đề mà không chạy lại ASR...",
+    retranslateCacheMessage: "Đang dịch lại từ bản gốc đã lưu mà không chạy lại ASR...",
+    retryChunkMessage: "Đang thử lại đoạn lỗi #{index}...",
+    retranslateChunkMessage: "Đang dịch lại đoạn #{index}...",
+    retrySubmitted: "Đã gửi yêu cầu thử lại đoạn lỗi.",
+    rerunAsrSubmitted: "Đã gửi yêu cầu chạy lại ASR.",
+    retranslateSubmitted: "Đã gửi yêu cầu dịch lại phụ đề.",
+    retryChunkSubmitted: "Đã gửi thử lại đoạn lỗi #{index}.",
+    retranslateChunkSubmitted: "Đã gửi dịch lại đoạn #{index}.",
+    stoppingTask: "Đang dừng tác vụ...",
+    stoppedTask: "Đã dừng tác vụ.",
+    remoteCancellationPending: "Đã dừng cục bộ; đang chờ xác nhận hủy FunASR từ xa.",
+    noAudioCacheTask: "Không có tác vụ nào có cache âm thanh để xóa.",
+    runningNoClearAudio: "Tác vụ đang chạy. Hãy dừng hoặc chờ chạy xong.",
+    clearingAudio: "Đang xóa cache âm thanh của tác vụ này...",
+    audioCleared: "Đã xóa cache âm thanh của tác vụ này.",
+    subtitleEmptyFile: "File phụ đề bị trống.",
+    noRealTranslationMode: "Chưa có phụ đề trong chế độ này.",
+    cueJumpTitle: "Nhấp đúp để tua tới câu này",
+    seekDone: "Đã tua tới mốc phụ đề.",
+    cacheLoaded: "Đã tải từ cache: {title}",
+    unnamedSubtitle: "Phụ đề chưa đặt tên",
+    bilingualNeedsSource: "Chế độ song ngữ cần có phụ đề gốc. Hãy tạo lại hoặc nhập file có lời gốc.",
+    onlyTranslationTrack: "File phụ đề này chỉ có bản dịch.",
+    sourcePreview: "Hiển thị lời gốc trước và sẽ tự cập nhật khi dịch xong.",
+    partialTranslationPreview: "Một phần đã dịch xong; các câu còn lại tạm hiện lời gốc.",
+    partialTranslationReady: "Đã dịch xong phần {done}/{total}. Bạn có thể xem trước trong lúc phần còn lại tiếp tục chạy nền.",
+    noPlayer: "Không tìm thấy trình phát video hỗ trợ phụ đề trên trang này.",
+    noExportSubtitle: "Chưa có phụ đề để xuất.",
+    noExportRealTranslation: "Chưa có phụ đề ở chế độ này để xuất.",
+    srtExported: "Đã xuất file SRT.",
+    importNoSubtitle: "File nhập vào không có phụ đề hợp lệ.",
+    importNoContext: "File nhập thiếu thông tin trang/media để lưu cache.",
+    importDone: "Đã nhập phụ đề {format} và lưu cho trang này.",
+    importFailed: "Nhập thất bại: {error}",
+    fuguangJson: "Liusheng Vietsub JSON",
+    subtitleGeneric: "Phụ đề",
+    noCacheLocation: "Không khớp được cache phụ đề cho trang này.",
+    noSavedSubtitleCache: "Trang này chưa có cache phụ đề đã lưu.",
+    subtitleCacheCleared: "Đã xóa cache phụ đề của trang này.",
+    subtitleCacheClearedCount: "Đã xóa {count} mục cache phụ đề.",
+    subtitleCacheClearedBackendFailed: "Đã xóa {count} mục cache phụ đề, nhưng đồng bộ trạng thái trang thất bại: {error}",
+    subtitleCacheDisplayCleared: "Không có cache đã lưu; đã xóa phụ đề đang hiển thị.",
+    subtitleCacheDisplayClearedBackendFailed: "Không có cache đã lưu; đã xóa phụ đề đang hiển thị, nhưng đồng bộ trạng thái trang thất bại: {error}",
+    subtitleCacheClearFailed: "Xóa cache phụ đề thất bại: {error}",
+    backgroundClearFailed: "Tiến trình nền chưa xóa xong trạng thái phụ đề.",
+    noSavedCacheAndDisplayCleared: "Không có cache phụ đề đã lưu; đã xóa hiển thị hiện tại.",
+    settingsSaved: "Đã lưu cài đặt. Tác vụ mới sẽ dùng cấu hình này.",
+    settingsSaveFailed: "Lưu cài đặt thất bại: {error}",
+    settingsDisplaySaveFailed: "Đã lưu cấu hình model, nhưng cài đặt hiển thị phụ đề lưu thất bại: {error}",
+    profileAdded: "Đã thêm cấu hình. Chỉnh sửa xong hãy bấm Lưu.",
+    profileDeleted: "Đã xóa cấu hình hiện tại. Bấm Lưu để cập nhật.",
+    unnamedProfile: "Cấu hình chưa đặt tên",
+    localOnlyPlaceholder: "Chỉ lưu trên trình duyệt này",
+    asrKeyHint: "API Key chỉ được lưu cục bộ trên trình duyệt này.",
+    llmKeyHint: "API Key chỉ được lưu cục bộ trên trình duyệt này.",
+    startTitle: "Tách âm thanh từ nguồn đã chọn và tạo phụ đề.",
+    restartTitle: "Tách lại âm thanh từ nguồn đã chọn và tạo tác vụ mới.",
+    retryNeedsExtractTitle: "Cache âm thanh đã bị xóa. Hãy tách lại từ đầu.",
+    continueTaskTitle: "Tiếp tục từ bước đang dừng mà không đổi phần tách âm thanh, ASR hay dịch.",
+    rerunAsrTitle: "Chạy lại ASR từ âm thanh đã tách; phụ đề cũ giữ nguyên tới khi có kết quả mới.",
+    rerunAsrNeedsAudioTitle: "Không có cache âm thanh để dùng lại. Hãy tách lại trước.",
+    continueTranslateTitle: "Tiếp tục dịch phần lời gốc đã có mà không chạy lại ASR.",
+    continueAsrTitle: "Tiếp tục ASR từ âm thanh đã tách mà không tải lại media.",
+    retryFailedTitle: "Chỉ thử lại các đoạn bị lỗi trong tác vụ này.",
+    retranslateTitle: "Chỉ dịch lại phần lời gốc hiện có.",
+    clearAudioRunningTitle: "Không thể xóa cache âm thanh khi tác vụ đang chạy.",
+    clearAudioAgainTitle: "Xóa lại cache âm thanh của tác vụ này; cache phụ đề được giữ nguyên.",
+    clearAudioTitle: "Chỉ xóa cache âm thanh của tác vụ này; cache phụ đề được giữ nguyên.",
+    chunkRetryRunningTitle: "Tác vụ đang chạy. Hãy thử lại đoạn này sau khi xong.",
+    chunkRetryTitle: "Nhận dạng và dịch lại đoạn lỗi này.",
+    chunkRetranslateTitle: "Chỉ dịch lại đoạn này.",
+    roleAudio: "Âm thanh",
+    roleVideo: "Video",
+    rolePlaylist: "Playlist",
+    roleMedia: "Media",
+    sourcePlanKind: "Kế hoạch {kind}",
+    sourcePlanInput: "Đầu vào {type}",
+    sourcePlanAdapter: "Adapter {name}",
+    sourcePlanContainer: "Container {name}",
+    sourcePlanDiagnosticOnly: "chỉ chẩn đoán",
+    sourceRequestHeaders: "Header yêu cầu",
+    sourceRequest: "Yêu cầu",
+    sourceResponse: "Phản hồi",
+    sourcePage: "Trang",
+    sourceMediaElement: "Trình phát",
+    sourceJsonParse: "Dữ liệu trang",
+    sourceHlsParse: "Danh sách HLS",
+    sourceDashParse: "Danh sách DASH",
+    folded: "Đã thu gọn {count}",
+    waitFirstSegment: "Đang chờ đoạn đầu tiên",
+    waitFirstLongFileSegment: "Đang chờ âm thanh file dài",
+    activeProcessing: "{count} đang chạy",
+    failedCount: "{count} lỗi",
+    contextInvalidated: "Ngữ cảnh tiện ích đã hết hạn. Hãy tải lại tiện ích và làm mới trang.",
+    receivingEndMissing: "Script trên trang chưa sẵn sàng. Hãy làm mới trang rồi thử lại.",
+    portClosed: "Kết nối nền bị ngắt. Vui lòng thử lại.",
+    unknownError: "Lỗi không xác định",
+    backendNoResponse: "Tiến trình nền không phản hồi: {error}",
+    profileSiliconFlow: "SiliconFlow",
+    profileBailian: "Alibaba Cloud Bailian",
+    profileVolcengine: "Volcengine",
+    profileCustom: "Cấu hình tùy chỉnh",
+    profileNew: "Cấu hình mới",
+    localFilePermissionUnsupported: "Trình duyệt Chrome hiện tại không hỗ trợ cấp quyền tệp cục bộ, không thể đọc ổn định video file://.",
+    reasonDirectAudio: "Luồng âm thanh trực tiếp",
+    reasonSingleCandidate: "Nguồn duy nhất",
+    reasonFoldedAudio: "Đã gộp {count} nguồn tương tự, tự chọn luồng âm thanh cho ASR",
+    reasonFoldedManifest: "Đã gộp {count} bản độ phân giải, chọn luồng nhẹ hơn cho ASR",
+    reasonFoldedSimilar: "Đã gộp {count} nguồn tương tự"
+  },
   zh: {
     appName: "流声字幕",
     documentTitle: "流声字幕",
@@ -67,6 +371,7 @@ const I18N = {
     langSpanish: "西班牙语",
     langPortuguese: "葡萄牙语",
     langItalian: "意大利语",
+    targetVietnamese: "越南语",
     targetChinese: "中文",
     targetEnglish: "英文",
     start: "开始",
@@ -331,7 +636,18 @@ const I18N = {
     receivingEndMissing: "页面脚本还没有准备好，请刷新当前页面后重试。",
     portClosed: "后台响应中断，请重试。",
     unknownError: "未知错误",
-    backendNoResponse: "扩展后台暂时没有响应：{error}"
+    backendNoResponse: "扩展后台暂时没有响应：{error}",
+    profileSiliconFlow: "硅基流动",
+    profileBailian: "阿里云百炼",
+    profileVolcengine: "火山引擎",
+    profileCustom: "自定义档案",
+    profileNew: "新档案",
+    localFilePermissionUnsupported: "当前 Chrome 不支持本地文件授权，无法稳定读取本地 file:// 视频。",
+    reasonDirectAudio: "直接音频轨",
+    reasonSingleCandidate: "单一候选",
+    reasonFoldedAudio: "已折叠 {count} 条相似候选，自动选择适合 ASR 的音频轨",
+    reasonFoldedManifest: "已折叠 {count} 条清晰度变体，选择较轻的流用于语音识别",
+    reasonFoldedSimilar: "已折叠 {count} 条相似候选"
   },
   en: {
     appName: "LiuSheng Subtitles",
@@ -359,6 +675,7 @@ const I18N = {
     langSpanish: "Spanish",
     langPortuguese: "Portuguese",
     langItalian: "Italian",
+    targetVietnamese: "Vietnamese",
     targetChinese: "Chinese",
     targetEnglish: "English",
     start: "Start",
@@ -623,7 +940,18 @@ const I18N = {
     receivingEndMissing: "The page script is not ready. Refresh this page and try again.",
     portClosed: "Background response was interrupted. Try again.",
     unknownError: "Unknown error",
-    backendNoResponse: "Extension background did not respond: {error}"
+    backendNoResponse: "Extension background did not respond: {error}",
+    profileSiliconFlow: "SiliconFlow",
+    profileBailian: "Alibaba Cloud Bailian",
+    profileVolcengine: "Volcengine",
+    profileCustom: "Custom Profile",
+    profileNew: "New Profile",
+    localFilePermissionUnsupported: "This Chrome build does not support local file access grants, so file:// videos cannot be read reliably.",
+    reasonDirectAudio: "Direct audio track",
+    reasonSingleCandidate: "Single source",
+    reasonFoldedAudio: "Folded {count} similar sources; auto-selected audio track for ASR",
+    reasonFoldedManifest: "Folded {count} quality variants; selected lighter stream for ASR",
+    reasonFoldedSimilar: "Folded {count} similar sources"
   }
 };
 const LEGACY_MODEL_SYNC_KEYS = [
@@ -669,8 +997,8 @@ const elements = {
   pageTitle: document.querySelector("#pageTitle"),
   status: document.querySelector("#status"),
   localeSwitch: document.querySelector("#localeSwitch"),
+  localeVietnamese: document.querySelector("#localeVietnamese"),
   localeEnglish: document.querySelector("#localeEnglish"),
-  localeChinese: document.querySelector("#localeChinese"),
   tabsNav: document.querySelector("#tabsNav"),
   tabTask: document.querySelector("#tabTask"),
   tabSettings: document.querySelector("#tabSettings"),
@@ -809,8 +1137,8 @@ setSubtitleOutputRuntimeStateProvider(() => ({
 
 document.addEventListener("DOMContentLoaded", init);
 document.addEventListener("pointerdown", event => handleSubtitleInlineEditPointerDown(event), true);
+elements.localeVietnamese.addEventListener("click", () => setLocale("vi"));
 elements.localeEnglish.addEventListener("click", () => setLocale("en"));
-elements.localeChinese.addEventListener("click", () => setLocale("zh"));
 elements.tabTask.addEventListener("click", () => showTab("task"));
 elements.tabSettings.addEventListener("click", () => showTab("settings"));
 elements.startPreload.addEventListener("click", () => startPreloadFromSidePanel());
@@ -876,30 +1204,18 @@ function resolveInitialLocale() {
   if (stored) {
     return stored;
   }
-  return browserPrefersChinese() ? "zh" : "en";
+  return DEFAULT_LOCALE;
 }
+
+const VISIBLE_LOCALES = new Set(["vi", "en"]);
 
 function readStoredLocale() {
   try {
     const value = window.localStorage?.getItem(UI_LOCALE_STORAGE_KEY);
-    return LOCALES.has(value) ? value : "";
+    return VISIBLE_LOCALES.has(value) ? value : "";
   } catch {
     return "";
   }
-}
-
-function browserPrefersChinese() {
-  const languages = [];
-  if (Array.isArray(globalThis.navigator?.languages)) {
-    languages.push(...globalThis.navigator.languages);
-  }
-  if (globalThis.navigator?.language) {
-    languages.push(globalThis.navigator.language);
-  }
-  if (!languages.length) {
-    return DEFAULT_LOCALE === "zh";
-  }
-  return languages.some(language => String(language || "").toLowerCase().startsWith("zh"));
 }
 
 function setLocale(locale) {
@@ -926,7 +1242,7 @@ function t(key, values = {}) {
 }
 
 function applyLocale() {
-  const htmlLang = currentLocale === "zh" ? "zh-CN" : "en";
+  const htmlLang = currentLocale === "vi" ? "vi" : currentLocale === "zh" ? "zh-CN" : "en";
   if (document.documentElement) {
     document.documentElement.lang = htmlLang;
   }
@@ -938,14 +1254,14 @@ function applyLocale() {
       element.textContent = t(element.dataset.i18n);
     });
   }
+  elements.localeVietnamese.classList.toggle("active", currentLocale === "vi");
   elements.localeEnglish.classList.toggle("active", currentLocale === "en");
-  elements.localeChinese.classList.toggle("active", currentLocale === "zh");
+  elements.localeVietnamese.setAttribute("aria-pressed", String(currentLocale === "vi"));
   elements.localeEnglish.setAttribute("aria-pressed", String(currentLocale === "en"));
-  elements.localeChinese.setAttribute("aria-pressed", String(currentLocale === "zh"));
   elements.localeSwitch.setAttribute("aria-label", t("languageLabel"));
   elements.tabsNav.setAttribute("aria-label", t("tabsLabel"));
+  elements.localeVietnamese.title = "Tiếng Việt";
   elements.localeEnglish.title = "English";
-  elements.localeChinese.title = "中文";
   if (candidates.length || renderedCandidateSignature) {
     renderedCandidateSignature = "";
     renderCandidates(candidates);
@@ -962,9 +1278,11 @@ function applyLocale() {
     renderSubtitleCueList();
   }
   if (asrProfiles.length && elements.asrProfileId.value) {
+    renderProfileOptions(elements.asrProfileId, asrProfiles, elements.asrProfileId.value);
     renderSelectedProfile("asr");
   }
   if (llmProfiles.length && elements.llmProfileId.value) {
+    renderProfileOptions(elements.llmProfileId, llmProfiles, elements.llmProfileId.value);
     renderSelectedProfile("llm");
   }
 }
@@ -1272,12 +1590,55 @@ function pickDefined(source, keys) {
   return result;
 }
 
+const DEFAULT_CUSTOM_PROFILE_NAMES = new Set([
+  "自定义档案",
+  "Custom Profile",
+  "Cấu hình tùy chỉnh"
+]);
+const DEFAULT_NEW_PROFILE_NAMES = new Set([
+  "新档案",
+  "New Profile",
+  "Cấu hình mới"
+]);
+const DEFAULT_UNNAMED_PROFILE_NAMES = new Set([
+  "未命名档案",
+  "Untitled profile",
+  "Cấu hình chưa đặt tên",
+  "自定义 ASR"
+]);
+
+function displayProfileName(profile) {
+  if (!profile) {
+    return t("unnamedProfile");
+  }
+  if (profile.id === "siliconflow_llm") {
+    return t("profileSiliconFlow");
+  }
+  if (profile.id === "bailian_llm") {
+    return t("profileBailian");
+  }
+  if (profile.id === "volcengine_llm") {
+    return t("profileVolcengine");
+  }
+  const rawName = String(profile.name || "").trim();
+  if (DEFAULT_CUSTOM_PROFILE_NAMES.has(rawName)) {
+    return t("profileCustom");
+  }
+  if (DEFAULT_NEW_PROFILE_NAMES.has(rawName)) {
+    return t("profileNew");
+  }
+  if (DEFAULT_UNNAMED_PROFILE_NAMES.has(rawName)) {
+    return t("unnamedProfile");
+  }
+  return rawName || profile.model || t("unnamedProfile");
+}
+
 function renderProfileOptions(select, profiles, selectedId) {
   select.replaceChildren();
   for (const profile of profiles) {
     const option = document.createElement("option");
     option.value = profile.id;
-    option.textContent = profile.name || profile.model || t("unnamedProfile");
+    option.textContent = displayProfileName(profile);
     select.appendChild(option);
   }
   select.value = profiles.some(profile => profile.id === selectedId) ? selectedId : profiles[0]?.id || "";
@@ -1491,7 +1852,7 @@ function updateAsrCustomProviderType() {
   const providerType = normalizeCustomProfileProviderType("asr", elements.asrProviderType.value);
   profile.providerType = providerType;
   const currentName = elements.asrProfileName.value.trim();
-  if (!currentName || currentName === "自定义 ASR" || currentName === "未命名档案" || currentName === "Untitled profile") {
+  if (!currentName || DEFAULT_UNNAMED_PROFILE_NAMES.has(currentName) || DEFAULT_NEW_PROFILE_NAMES.has(currentName)) {
     profile.name = defaultCustomProfileName("asr", providerType);
   } else {
     profile.name = currentName;
@@ -1514,7 +1875,7 @@ function renderSelectedProfile(kind) {
       elements.asrProviderType.value = usesFunAsr ? "dashscope_funasr" : normalizeCustomProfileProviderType("asr", profile.providerType);
       elements.asrProviderType.disabled = builtInTemplate;
     }
-    elements.asrProfileName.value = profile.name || "";
+    elements.asrProfileName.value = displayProfileName(profile);
     elements.asrBaseUrl.value = profile.baseUrl || "";
     elements.asrModel.value = profile.model || "";
     elements.asrVadFilter.value = normalizeAsrVadFilterMode(profile.vadFilter);
@@ -1541,7 +1902,7 @@ function renderSelectedProfile(kind) {
   }
   const builtInLlmTemplate = isBuiltInLlmProfile(profile);
   elements.llmProviderType.value = ["openai", "anthropic"].includes(profile.providerType) ? profile.providerType : "openai";
-  elements.llmProfileName.value = profile.name || "";
+  elements.llmProfileName.value = displayProfileName(profile);
   elements.llmBaseUrl.value = profile.baseUrl || "";
   elements.llmModel.value = profile.model || "";
   renderLlmModelSelect([], profile.model || "");
@@ -1883,7 +2244,7 @@ async function prepareLocalMediaCandidateForStart(candidate = {}) {
   }
   const files = globalThis.FuguangLocalMediaFiles;
   if (!files?.pickLocalMediaFileForSource) {
-    throw new Error("当前 Chrome 不支持本地文件授权，无法稳定读取本地 file:// 视频。");
+    throw new Error(t("localFilePermissionUnsupported"));
   }
   const expectedName = files.localMediaFileNameFromUrl?.(candidate.url) ||
     candidate.fileName ||
@@ -2389,7 +2750,7 @@ function renderCandidates(items) {
     meta.textContent = candidateMetaText(item);
     const reason = document.createElement("span");
     reason.className = "candidate-reason";
-    reason.textContent = item.selectionReason || item.url || "";
+    reason.textContent = formatCandidateReason(item.selectionReason) || item.url || "";
     const diagnosticText = candidateDiagnosticText(item);
     if (diagnosticText) {
       const diagnostic = document.createElement("span");
@@ -2404,13 +2765,39 @@ function renderCandidates(items) {
   elements.candidateList.scrollTop = previousScrollTop;
 }
 
+function formatCandidateReason(rawReason = "") {
+  const text = String(rawReason || "").trim();
+  if (!text) {
+    return "";
+  }
+  if (text === "直接音频轨") {
+    return t("reasonDirectAudio");
+  }
+  if (text === "单一候选") {
+    return t("reasonSingleCandidate");
+  }
+  const foldedAudio = text.match(/^已折叠\s+(\d+)\s+条相似候选，自动选择适合 ASR 的音频轨$/);
+  if (foldedAudio) {
+    return t("reasonFoldedAudio", { count: foldedAudio[1] });
+  }
+  const foldedManifest = text.match(/^已折叠\s+(\d+)\s+条清晰度变体，选择较轻的流用于语音识别$/);
+  if (foldedManifest) {
+    return t("reasonFoldedManifest", { count: foldedManifest[1] });
+  }
+  const foldedSimilar = text.match(/^已折叠\s+(\d+)\s+条相似候选$/);
+  if (foldedSimilar) {
+    return t("reasonFoldedSimilar", { count: foldedSimilar[1] });
+  }
+  return text;
+}
+
 function candidateListSignature(items) {
   return JSON.stringify(
     items.map((item, index) => ({
       key: candidateKey(item, index),
       title: item.title || "",
       meta: candidateMetaText(item),
-      reason: item.selectionReason || "",
+      reason: formatCandidateReason(item.selectionReason),
       diagnostic: candidateDiagnosticText(item),
       selected: candidateKey(item, index) === selectedCandidateKey
     }))
@@ -5046,6 +5433,8 @@ function clearCandidateEmptyTaskMessage() {
   const emptyMessages = new Set([
     t("sourcesEmpty"),
     t("noCandidates"),
+    I18N.vi.sourcesEmpty,
+    I18N.vi.noCandidates,
     I18N.zh.sourcesEmpty,
     I18N.zh.noCandidates,
     I18N.en.sourcesEmpty,

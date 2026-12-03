@@ -4626,6 +4626,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
 }
 
 {
+  assert.equal(context.targetLanguageName("vi"), "Vietnamese");
   assert.equal(context.targetLanguageName("zh-CN"), "Chinese");
   assert.equal(context.targetLanguageName("en"), "English");
   assert.equal(context.targetLanguageName("ja"), "Japanese");
@@ -4633,6 +4634,8 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   assert.equal(context.targetLanguageName("ko"), "Korean");
   assert.equal(context.targetLanguageName("de"), "German");
   assert.equal(context.targetLanguageName("ru"), "Russian");
+  assert.equal(context.normalizeTargetLanguage("vi"), "vi");
+  assert.equal(context.normalizeTargetLanguage("unknown"), "vi");
   assert.equal(context.normalizeTargetLanguage("japanese", "en"), "en");
   const messages = context.buildTranslationMessages(
     [{ start: 1, end: 2, text: "hello" }],
@@ -4641,6 +4644,15 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   );
   assert.match(messages[0].content, /Japanese/);
   assert.match(messages[1].content, /"name":"Japanese"/);
+  const viMessages = context.buildTranslationMessages(
+    [{ start: 1, end: 2, text: "你好" }],
+    "vi",
+    { title: "Demo" }
+  );
+  assert.match(viMessages[0].content, /Vietnamese/);
+  assert.match(viMessages[0].content, /Hán-Việt/);
+  assert.match(viMessages[1].content, /"code":"vi"/);
+  assert.match(viMessages[1].content, /"name":"Vietnamese"/);
 }
 
 {
@@ -4659,6 +4671,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   assert.equal(context.browserAsrEndpoint({ providerType: "xai", baseUrl: "https://api.x.ai/v1" }), "https://api.x.ai/v1/stt");
   assert.equal(context.browserAsrEndpoint({ providerType: "openai", baseUrl: "http://127.0.0.1:8000/v1" }), "http://127.0.0.1:8000/v1/audio/transcriptions");
   assert.equal(context.normalizeAsrLanguage("auto"), "");
+  assert.equal(context.normalizeAsrLanguage("vi"), "vi");
   assert.equal(context.normalizeAsrLanguage("zh"), "zh");
   assert.equal(context.normalizeAsrLanguage("zh-CN"), "zh");
   assert.equal(context.normalizeAsrLanguage("japanese"), "ja");

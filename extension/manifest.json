@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "default_locale": "zh_CN",
+  "default_locale": "vi",
   "name": "__MSG_appName__",
   "short_name": "__MSG_appShortName__",
   "description": "__MSG_appDescription__",

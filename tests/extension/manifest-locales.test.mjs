@@ -3,10 +3,10 @@ import fs from "node:fs";
 
 const extensionRoot = new URL("../../extension/", import.meta.url);
 const manifest = readJson(new URL("manifest.json", extensionRoot));
-const requiredLocales = ["zh_CN", "zh_TW", "en", "ja", "ko", "es", "pt_BR", "hi", "id"];
+const requiredLocales = ["vi", "zh_CN", "zh_TW", "en", "ja", "ko", "es", "pt_BR", "hi", "id"];
 const requiredMessageKeys = ["appName", "appShortName", "appDescription", "actionTitle"];
 
-assert.equal(manifest.default_locale, "zh_CN");
+assert.equal(manifest.default_locale, "vi");
 assert.equal(manifest.name, "__MSG_appName__");
 assert.equal(manifest.short_name, "__MSG_appShortName__");
 assert.equal(manifest.description, "__MSG_appDescription__");

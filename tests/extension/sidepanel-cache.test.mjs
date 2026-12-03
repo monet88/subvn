@@ -302,6 +302,9 @@ vm.runInContext(languageSource, context, { filename: "sidepanel-language.js" });
 vm.runInContext(profilesSource, context, { filename: "sidepanel-profiles.js" });
 vm.runInContext(source, context, { filename: "sidepanel.js" });
 
+assert.equal(vm.runInContext("currentLocale", context), "vi");
+vm.runInContext('setLocale("zh");', context);
+
 const scopedStatusMessagesState = await vm.runInContext(`
   (async () => {
     const originalSendMessage = chrome.runtime.sendMessage;
@@ -2196,6 +2199,8 @@ assert.deepEqual(JSON.parse(JSON.stringify(staleXaiLoadSettingsMigrationState.sa
 
 const targetLanguageState = await vm.runInContext(`
   (() => {
+    setTargetLanguageValue("vi");
+    const vietnamese = getTargetLanguageValue();
     setTargetLanguageValue("en");
     const english = getTargetLanguageValue();
     setTargetLanguageValue("zh-CN");
@@ -2214,10 +2219,11 @@ const targetLanguageState = await vm.runInContext(`
     const menuAliasFallback = getTargetLanguageValue();
     setTargetLanguageValue("unknown-language");
     const fallback = getTargetLanguageValue();
-    return { english, chinese, japanese, french, korean, german, russian, menuAliasFallback, fallback };
+    return { vietnamese, english, chinese, japanese, french, korean, german, russian, menuAliasFallback, fallback };
   })()
 `, context);
 
+assert.equal(targetLanguageState.vietnamese, "vi");
 assert.equal(targetLanguageState.english, "en");
 assert.equal(targetLanguageState.chinese, "zh-CN");
 assert.equal(targetLanguageState.japanese, "ja");
@@ -2225,8 +2231,8 @@ assert.equal(targetLanguageState.french, "fr");
 assert.equal(targetLanguageState.korean, "ko");
 assert.equal(targetLanguageState.german, "de");
 assert.equal(targetLanguageState.russian, "ru");
-assert.equal(targetLanguageState.menuAliasFallback, "zh-CN");
-assert.equal(targetLanguageState.fallback, "zh-CN");
+assert.equal(targetLanguageState.menuAliasFallback, "vi");
+assert.equal(targetLanguageState.fallback, "vi");
 
 const sourceLanguageState = await vm.runInContext(`
   (() => {
@@ -2257,7 +2263,7 @@ const sidepanelLanguageOptions = await vm.runInContext(`
   }))()
 `, context);
 
-assert.deepEqual(JSON.parse(JSON.stringify(sidepanelLanguageOptions.target)), ["zh-CN", "en", "ja", "fr", "ko", "de", "ru"]);
+assert.deepEqual(JSON.parse(JSON.stringify(sidepanelLanguageOptions.target)), ["vi", "zh-CN", "en", "ja", "fr", "ko", "de", "ru"]);
 assert.deepEqual(JSON.parse(JSON.stringify(sidepanelLanguageOptions.source)), ["auto", "zh", "en", "ja", "ko", "fr", "de", "ru", "es", "pt", "it"]);
 
 const localeSwitchState = await vm.runInContext(`
@@ -2275,12 +2281,27 @@ const localeSwitchState = await vm.runInContext(`
     renderedCandidateSignature = "";
     subtitleOverlayEnabled = true;
     subtitleDisplayMode = "translated";
+    setLocale("vi");
+    updateActionButtons(null);
+    const vietnamese = {
+      locale: currentLocale,
+      vietnameseActive: elements.localeVietnamese.classList.contains("active"),
+      englishActive: elements.localeEnglish.classList.contains("active"),
+      startText: elements.startPreload.textContent,
+      retryText: elements.retryPreload.textContent,
+      overlayText: elements.subtitleOverlayToggle.textContent,
+      candidateSummary: elements.candidateSummary.textContent,
+      asrKeyHint: elements.asrApiKeyHint.textContent,
+      asrKeyPlaceholder: elements.asrApiKey.placeholder,
+      llmKeyHint: elements.llmApiKeyHint.textContent,
+      llmKeyPlaceholder: elements.llmApiKey.placeholder
+    };
     setLocale("en");
     updateActionButtons(null);
     const english = {
       locale: currentLocale,
+      vietnameseActive: elements.localeVietnamese.classList.contains("active"),
       englishActive: elements.localeEnglish.classList.contains("active"),
-      chineseActive: elements.localeChinese.classList.contains("active"),
       startText: elements.startPreload.textContent,
       retryText: elements.retryPreload.textContent,
       overlayText: elements.subtitleOverlayToggle.textContent,
@@ -2294,8 +2315,8 @@ const localeSwitchState = await vm.runInContext(`
     updateActionButtons(null);
     const chinese = {
       locale: currentLocale,
+      vietnameseActive: elements.localeVietnamese.classList.contains("active"),
       englishActive: elements.localeEnglish.classList.contains("active"),
-      chineseActive: elements.localeChinese.classList.contains("active"),
       startText: elements.startPreload.textContent,
       retryText: elements.retryPreload.textContent,
       overlayText: elements.subtitleOverlayToggle.textContent,
@@ -2305,15 +2326,28 @@ const localeSwitchState = await vm.runInContext(`
       llmKeyHint: elements.llmApiKeyHint.textContent,
       llmKeyPlaceholder: elements.llmApiKey.placeholder
     };
-    return { english, chinese };
+    return { vietnamese, english, chinese };
   })()
 `, context);
 
 assert.deepEqual(JSON.parse(JSON.stringify(localeSwitchState)), {
+  vietnamese: {
+    locale: "vi",
+    vietnameseActive: true,
+    englishActive: false,
+    startText: "Tạo phụ đề",
+    retryText: "Tiếp tục",
+    overlayText: "Phụ đề nổi: Bật",
+    candidateSummary: "Đang đọc nguồn media trên trang này.",
+    asrKeyHint: "API Key chỉ được lưu cục bộ trên trình duyệt này.",
+    asrKeyPlaceholder: "Chỉ lưu trên trình duyệt này",
+    llmKeyHint: "API Key chỉ được lưu cục bộ trên trình duyệt này.",
+    llmKeyPlaceholder: "Chỉ lưu trên trình duyệt này"
+  },
   english: {
     locale: "en",
+    vietnameseActive: false,
     englishActive: true,
-    chineseActive: false,
     startText: "Start",
     retryText: "Continue",
     overlayText: "Overlay On",
@@ -2325,8 +2359,8 @@ assert.deepEqual(JSON.parse(JSON.stringify(localeSwitchState)), {
   },
   chinese: {
     locale: "zh",
+    vietnameseActive: false,
     englishActive: false,
-    chineseActive: true,
     startText: "开始抽取",
     retryText: "继续",
     overlayText: "浮层开",
@@ -2337,6 +2371,25 @@ assert.deepEqual(JSON.parse(JSON.stringify(localeSwitchState)), {
     llmKeyPlaceholder: "只保存在本机浏览器"
   }
 });
+
+const i18nParity = await vm.runInContext(`
+  (() => {
+    const enKeys = Object.keys(I18N.en).sort();
+    const viKeys = Object.keys(I18N.vi).sort();
+    const placeholderMismatches = [];
+    for (const key of enKeys) {
+      const enVars = [...String(I18N.en[key]).matchAll(/\\{(\\w+)\\}/g)].map(m => m[1]).sort();
+      const viVars = [...String(I18N.vi[key] || "").matchAll(/\\{(\\w+)\\}/g)].map(m => m[1]).sort();
+      if (JSON.stringify(enVars) !== JSON.stringify(viVars)) {
+        placeholderMismatches.push({ key, enVars, viVars });
+      }
+    }
+    return { enKeys, viKeys, placeholderMismatches };
+  })()
+`, context);
+const normalizedI18nParity = JSON.parse(JSON.stringify(i18nParity));
+assert.deepEqual(normalizedI18nParity.viKeys, normalizedI18nParity.enKeys);
+assert.deepEqual(normalizedI18nParity.placeholderMismatches, []);
 
 const syncedSubtitleSettingsState = await vm.runInContext(`
   (async () => {
@@ -7221,4 +7274,81 @@ assert.deepEqual(JSON.parse(JSON.stringify(editedSubtitlesSurviveReopenState)), 
       assert.notEqual(context.normalizeCacheUrl(base + suffix), context.normalizeCacheUrl(base + "0"));
     }
   }
+}
+
+// Verify VI-only/EN header toggle, localized profile dropdowns, candidate reasons, and Help page VI parity.
+{
+  const html = fs.readFileSync(new URL("../../extension/src/sidepanel/sidepanel.html", import.meta.url), "utf8");
+  assert.equal(html.includes('id="localeChinese"'), false);
+  assert.equal(html.includes('id="localeVietnamese"'), true);
+  assert.equal(html.includes('id="localeEnglish"'), true);
+
+  const viUi = await vm.runInContext(`
+    (() => {
+      setLocale("vi");
+      asrProfiles = normalizeStoredProfiles("asr", []);
+      llmProfiles = normalizeStoredProfiles("llm", []);
+      const customLlm = llmProfiles.find(p => p.id === "openai_custom");
+      renderProfileOptions(elements.asrProfileId, asrProfiles, "custom_asr");
+      renderProfileOptions(elements.llmProfileId, llmProfiles, "openai_custom");
+      renderSelectedProfile("llm");
+      const viLlmOptions = elements.llmProfileId.children.map(o => o.textContent);
+      const viAsrOptions = elements.asrProfileId.children.map(o => o.textContent);
+      const viCustomInput = elements.llmProfileName.value;
+      setLocale("en");
+      const enLlmOptions = elements.llmProfileId.children.map(o => o.textContent);
+      customLlm.name = "Cliproxy Gateway";
+      renderSelectedProfile("llm");
+      setLocale("vi");
+      const enRenamed = elements.llmProfileName.value;
+      const reasonVi = (() => {
+        setLocale("vi");
+        return [
+          formatCandidateReason("直接音频轨"),
+          formatCandidateReason("已折叠 3 条相似候选，自动选择适合 ASR 的音频轨")
+        ];
+      })();
+      const reasonEn = (() => {
+        setLocale("en");
+        return formatCandidateReason("直接音频轨");
+      })();
+      return { viLlmOptions, viAsrOptions, viCustomInput, enLlmOptions, enRenamed, reasonVi, reasonEn };
+    })()
+  `, context);
+
+  assert.deepEqual(JSON.parse(JSON.stringify(viUi.viLlmOptions)), [
+    "SiliconFlow",
+    "Alibaba Cloud Bailian",
+    "Volcengine",
+    "OpenRouter",
+    "Cấu hình tùy chỉnh"
+  ]);
+  assert.equal(viUi.viAsrOptions.at(-1), "Cấu hình tùy chỉnh");
+  assert.equal(viUi.viCustomInput, "Cấu hình tùy chỉnh");
+  assert.deepEqual(JSON.parse(JSON.stringify(viUi.enLlmOptions)), [
+    "SiliconFlow",
+    "Alibaba Cloud Bailian",
+    "Volcengine",
+    "OpenRouter",
+    "Custom Profile"
+  ]);
+  assert.equal(viUi.enRenamed, "Cliproxy Gateway");
+  assert.deepEqual(JSON.parse(JSON.stringify(viUi.reasonVi)), [
+    "Luồng âm thanh trực tiếp",
+    "Đã gộp 3 nguồn tương tự, tự chọn luồng âm thanh cho ASR"
+  ]);
+  assert.equal(viUi.reasonEn, "Direct audio track");
+
+  const helpJs = fs.readFileSync(new URL("../../extension/src/help/help.js", import.meta.url), "utf8");
+  const helpCtx = vm.createContext({
+    document: { addEventListener: () => {} },
+    window: { addEventListener: () => {} }
+  });
+  const helpExports = vm.runInContext(`${helpJs}\n;({ DEFAULT_LOCALE, LOCALES, I18N });`, helpCtx);
+  assert.equal(helpExports.DEFAULT_LOCALE, "vi");
+  assert.equal(helpExports.LOCALES.has("vi"), true);
+  assert.deepEqual(
+    Object.keys(helpExports.I18N.vi).sort(),
+    Object.keys(helpExports.I18N.en).sort()
+  );
 }
