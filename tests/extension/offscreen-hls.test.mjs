@@ -4439,3 +4439,32 @@ for (const root of ["file:///D:/media/", "file:///Volumes/媒体/", "https://cdn
     context.fetch = originalFetch;
   }
 }
+
+// hasRangeRequestHeader must inspect RAW header keys: normalizeRequestHeaders strips
+// Range by design, so filtering through it made this guard permanently false (a real
+// bug found by review — a pre-existing Range would have been clobbered by bytes=0-).
+{
+  const hasRange = value => vm.runInContext(
+    `hasRangeRequestHeader(${JSON.stringify(value)})`,
+    context
+  );
+  assert.equal(hasRange({ Range: "bytes=0-99" }), true, "capitalized Range key is detected");
+  assert.equal(hasRange({ range: "bytes=0-99" }), true, "lowercase Range key is detected");
+  assert.equal(hasRange({ Accept: "*/*" }), false, "no Range key is not detected");
+  assert.equal(hasRange({}), false, "empty headers are not detected");
+  assert.equal(hasRange(undefined), false, "missing headers object is not detected");
+  // And end-to-end: a failing fetch whose options already carry Range must not be retried.
+  const originalFetch = context.fetch;
+  try {
+    const calls = [];
+    context.fetch = async (url, options = {}) => {
+      calls.push(options.headers || {});
+      return { ok: false, status: 567, headers: new Headers() };
+    };
+    await context.fetchMediaSourceWithRangeFallback("https://cdn.example.test/567.m4s", { headers: { Range: "bytes=512-1023" } });
+    assert.equal(calls.length, 1, "an existing Range header on a failing fetch suppresses the bytes=0- retry");
+    assert.equal(Object.keys(calls[0]).some(k => k.toLowerCase() === "range"), true);
+  } finally {
+    context.fetch = originalFetch;
+  }
+}

@@ -26,47 +26,34 @@ assert.deepEqual(
 );
 
 const backgroundHandled = messageKeysForPattern(files.background, /case MESSAGE\.([A-Z0-9_]+):/g);
-assert.deepEqual(backgroundHandled, new Set([
-  "GET_STATUS",
-  "GET_CANDIDATES",
-  "ACTIVATE_PAGE",
-  "START_PRELOAD_AUTO",
-  "START_PRELOAD_FORCE_ASR",
-  "RETRY_PRELOAD",
-  "RETRY_PRELOAD_CHUNKS",
-  "RERUN_ASR_PRELOAD",
-  "RETRANSLATE_PRELOAD",
-  "RETRANSLATE_TRANSCRIPT",
-  "CANCEL_PRELOAD",
-  "CLEAR_PRELOAD_AUDIO_CACHE",
-  "CHECK_PRELOAD_JOB",
-  "GET_PRELOAD_VTT",
-  "GET_PRELOAD_TRANSCRIPT",
-  "GET_PRELOAD_DIAGNOSTICS",
-  "GET_VIDEO_STATE",
-  "ATTACH_VTT_TEXT",
-  "DETACH_PRELOAD_VTT",
-  "CLEAR_PRELOAD_SUBTITLE_STATE",
-  "SEEK_MEDIA",
-  "PAGE_MEDIA_FOUND",
-  "PAGE_CONTEXT_FOUND",
-  "PAGE_SOFT_CAPTIONS",
-  "OFFSCREEN_WEB_FFMPEG_PROGRESS",
-  "OFFSCREEN_WEB_FFMPEG_CHUNK_READY",
-  "OFFSCREEN_WEB_FFMPEG_COMPLETED",
-  "OFFSCREEN_WEB_FFMPEG_FAILED",
-  "UPDATE_MEDIA_HEADER_RULE_DOMAINS",
-  "GET_ALLOWED_SITES",
-  "SET_ALLOWED_SITE_ENABLED",
-  "SET_CUSTOM_ALLOWED_SITE_ENABLED",
-  "ADD_CUSTOM_ALLOWED_SITE",
-  "REMOVE_CUSTOM_ALLOWED_SITE",
-  "ENABLE_CURRENT_SITE",
-  "QUERY_PLAYER_STATE",
-  "OPEN_MANAGEMENT_HUB",
-  "OPEN_PIP_STAGE",
-  "PIP_STAGE_NOTICE"
-]));
+// Every declared background message must be handled somewhere (handleMessage switch, an
+// offscreen relay, or the side-panel status port), and every handled case must correspond
+// to a declared key. These reverse invariants replace a hard-coded Set that every feature
+// had to update by hand and that merge branches had to reconstruct as a union after diverging.
+const backgroundDeclared = messageKeysForPattern(files.background, /\b([A-Z0-9_]+):\s*"FUGUANG_[A-Z0-9_]+"/g);
+// Deliberately unhandled declarations:
+// - ATTACH_VTT: sent to tabs; validated/rebound SW-side without a switch case.
+// - OFFSCREEN_* / SIDEPANEL_SUBSCRIBE / SIDEPANEL_JOB_CHANGED: port + offscreen protocols.
+const backgroundDeclaredWithoutSwitch = new Set([
+  "ATTACH_VTT",
+  "OFFSCREEN_WEB_FFMPEG_EXTRACT_AUDIO",
+  "OFFSCREEN_WEB_FFMPEG_COLLECT_SPEECH_AUDIO",
+  "OFFSCREEN_CANCEL_JOB",
+  "OFFSCREEN_GET_ACTIVE_MEDIA_HEADER_LEASES",
+  "SIDEPANEL_SUBSCRIBE",
+  "SIDEPANEL_JOB_CHANGED"
+]);
+for (const key of backgroundDeclaredWithoutSwitch) {
+  assert.ok(backgroundDeclared.has(key), `${key} must stay declared (remove it from the exception list if the key is gone)`);
+}
+const switchExpected = new Set(
+  [...backgroundDeclared].filter(key => !backgroundDeclaredWithoutSwitch.has(key))
+);
+assert.deepEqual(
+  backgroundHandled,
+  switchExpected,
+  "every declared background message must have a handleMessage case (and vice versa; update the exception list when a new port/offscreen-relay message is added)"
+);
 
 const sidepanelSent = messageKeysForPattern(files.sidepanel, /type:\s*MESSAGE\.([A-Z0-9_]+)/g);
 sidepanelSent.delete("SIDEPANEL_SUBSCRIBE");

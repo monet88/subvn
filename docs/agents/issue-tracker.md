@@ -28,3 +28,9 @@ Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.
 - **Frontier**: scan `.scratch/<effort>/issues/` for files that are open, unblocked, and unclaimed; first by number wins.
 - **Claim**: set `Status: claimed` and save before any work.
 - **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.
+
+## Working on a ticket
+
+- **Done means committed**: a ticket is only done when its changes are staged AND committed (`git status` is clean in the worktree). Verify before reporting completion — an agent that finishes the work but leaves it staged has not finished.
+- **Run the suite before resolving**: run `npm test` and record the pass/fail counts in the ticket's `## Comments` before setting `Status: resolved`. CI runs on `main` and PRs only, so feature-branch verification is the agent's job.
+- **Hard-code tables are merge-conflict magnets**: files whose tests assert fixed Sets or lists (`message-contract.test.mjs`, `configuration-consistency.test.mjs`) conflict whenever two branches both add entries. When merging such a branch, expect the conflict, union both sides, and run `npm test` immediately after resolving.

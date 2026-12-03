@@ -78,6 +78,9 @@ assert.ok(
   cspSourceList(manifest.content_security_policy.extension_pages, "connect-src").includes("file:"),
   "extension_pages connect-src must allow file: so local media files can be fetched after the user enables file URL access"
 );
+// ADR-0002: injection is fully dynamic via chrome.scripting; static content_scripts would
+// run on every page and silently break the Allowed Site guarantee.
+assert.ok(!("content_scripts" in manifest), "manifest must not declare static content_scripts (ADR-0002 dynamic registration)");
 
 for (const smokeFile of fs.readdirSync(smokeDirectory).filter(name => name.endsWith(".mjs"))) {
   const smokeSource = fs.readFileSync(new URL(`../smoke/${smokeFile}`, import.meta.url), "utf8");
