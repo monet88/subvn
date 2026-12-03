@@ -254,7 +254,15 @@ const OVERLAY_BRIDGE_SCRIPT_ID = "fuguang-overlay-bridge";
 const PAGE_SNIFFER_SCRIPT_ID = "fuguang-page-sniffer";
 // Player Control Anchor & Quick Control Panel surface
 const PLAYER_CONTROLS_SCRIPT_ID = "fuguang-player-controls";
-const OVERLAY_BRIDGE_SCRIPT_FILES = ["src/content/subtitle-overlay.js", "src/content/media-bridge.js"];
+// The overlay resolves presets through subtitle-preset-resolver.js and dims through
+// cinema-dimmer.js; both must load before the overlay on every allowed page, not just
+// when activatePage injects manually.
+const OVERLAY_BRIDGE_SCRIPT_FILES = [
+  "src/content/subtitle-preset-resolver.js",
+  "src/content/cinema-dimmer.js",
+  "src/content/subtitle-overlay.js",
+  "src/content/media-bridge.js"
+];
 const PAGE_SNIFFER_SCRIPT_FILES = ["src/content/page-sniffer.js"];
 const PLAYER_CONTROLS_SCRIPT_FILES = ["src/content/player-controls.js"];
 // Only http(s) pages can receive content scripts; file:// local jobs go through the panel/offscreen instead.

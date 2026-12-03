@@ -106,3 +106,19 @@ test("SW resolves the sender tab for anchor messages", () => {
     /case MESSAGE\.START_PRELOAD_AUTO:[^]*?resolveStartPreloadTabId\(message, sender\)/.test(swSource),
     "START_PRELOAD_AUTO falls back to sender.tab.id");
 });
+
+// Regression (live smoke ticket 07): bindPanelEvents/render look these controls up by class,
+// so every class selector the code binds to must exist in the shadow template. A missing one
+// threw at mount time and the anchor never appeared.
+test("every class bound in bindPanelEvents/render exists in the shadow template", () => {
+  const templateMatch = source.match(/shadow\.innerHTML = `([\s\S]*?)`;/);
+  assert.ok(templateMatch, "the shadow template is present");
+  const template = templateMatch[1];
+  const bound = [...source.matchAll(/querySelector\("(\.[a-z-]+)"\)/g)].map(m => m[1]);
+  assert.ok(bound.length >= 10, "the code binds several panel controls by class");
+  for (const selector of bound) {
+    assert.ok(
+      template.includes(selector.slice(1)),
+      `class ${selector} referenced in code must exist in the template markup`);
+  }
+});

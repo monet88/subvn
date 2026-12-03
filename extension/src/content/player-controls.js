@@ -456,20 +456,20 @@
           <span class="status-line"></span>
         </div>
         <label data-fuguang-preset-label>Kiểu phụ đề</label>
-        <select data-fuguang-preset></select>
+        <select class="fuguang-preset" data-fuguang-preset></select>
         <label data-fuguang-font-label>Cỡ chữ</label>
-        <input data-fuguang-font type="number" min="18" max="48" step="1" />
+        <input class="fuguang-font" data-fuguang-font type="number" min="18" max="48" step="1" />
         <label data-fuguang-opacity-label>Độ mờ nền (%)</label>
-        <input data-fuguang-opacity type="number" min="0" max="95" step="1" />
+        <input class="fuguang-opacity" data-fuguang-opacity type="number" min="0" max="95" step="1" />
         <div class="row">
           <button class="fuguang-mode" type="button">Song ngữ</button>
         </div>
         <div class="row">
-          <label><input data-fuguang-lock type="checkbox" /> Khóa giữa</label>
+          <label><input class="fuguang-lock" data-fuguang-lock type="checkbox" /> Khóa giữa</label>
           <button class="fuguang-reset" type="button">Về vị trí mặc định</button>
         </div>
         <label data-fuguang-dim-label>Làm mờ video (%)</label>
-        <input data-fuguang-dim type="range" min="0" max="60" step="1" />
+        <input class="fuguang-dim" data-fuguang-dim type="range" min="0" max="60" step="1" />
         <div class="row">
           <button class="fuguang-pip" type="button">PiP Stage</button>
           <button class="fuguang-hub" type="button">Mở Hub quản lý</button>
