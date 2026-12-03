@@ -29,6 +29,7 @@ assert.deepEqual(backgroundHandled, new Set([
   "GET_CANDIDATES",
   "ACTIVATE_PAGE",
   "START_PRELOAD_AUTO",
+  "START_PRELOAD_FORCE_ASR",
   "RETRY_PRELOAD",
   "RETRY_PRELOAD_CHUNKS",
   "RERUN_ASR_PRELOAD",
@@ -47,6 +48,7 @@ assert.deepEqual(backgroundHandled, new Set([
   "SEEK_MEDIA",
   "PAGE_MEDIA_FOUND",
   "PAGE_CONTEXT_FOUND",
+  "PAGE_SOFT_CAPTIONS",
   "OFFSCREEN_WEB_FFMPEG_PROGRESS",
   "OFFSCREEN_WEB_FFMPEG_CHUNK_READY",
   "OFFSCREEN_WEB_FFMPEG_COMPLETED",
@@ -91,10 +93,12 @@ for (const messageKey of Object.keys(backgroundMessages)) {
 
 assert.deepEqual(runtimeMessagesFromMediaBridge(), new Set([
   backgroundMessages.PAGE_MEDIA_FOUND,
-  backgroundMessages.PAGE_CONTEXT_FOUND
+  backgroundMessages.PAGE_CONTEXT_FOUND,
+  backgroundMessages.PAGE_SOFT_CAPTIONS
 ]));
 assert.ok(files.pageSniffer.includes("FUGUANG_PAGE_SNIFFER_MEDIA"));
 assert.ok(files.pageSniffer.includes("FUGUANG_PAGE_SNIFFER_CONTEXT"));
+assert.ok(files.pageSniffer.includes("FUGUANG_PAGE_SNIFFER_SOFT_CAPTIONS"));
 
 const offscreenWebFfmpegRequests = new Set([
   ...files.offscreen.matchAll(/type:\s*"([^"]+)"/g)
@@ -120,7 +124,8 @@ for (const [name, source] of Object.entries(files)) {
   const known = new Set([
     ...Object.values(backgroundMessages),
     "FUGUANG_PAGE_SNIFFER_MEDIA",
-    "FUGUANG_PAGE_SNIFFER_CONTEXT"
+    "FUGUANG_PAGE_SNIFFER_CONTEXT",
+    "FUGUANG_PAGE_SNIFFER_SOFT_CAPTIONS"
   ]);
   const unknown = rawRuntimeMessages.filter(value => !known.has(value));
   assert.deepEqual(unknown, [], `${name} contains unknown Fuguang message strings`);

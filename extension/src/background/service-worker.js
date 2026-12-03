@@ -5,6 +5,7 @@ import { FuguangBrowserLanguage } from "./browser-language.js";
 import { FuguangBrowserMediaCandidates } from "./browser-media-candidates.js";
 import { FuguangBrowserModelProfiles } from "./browser-model-profiles.js";
 import { FuguangBrowserFunAsrProvider } from "./browser-funasr-provider.js";
+import { FuguangSoftCaptions } from "./soft-captions.js";
 import { FuguangBrowserTranslationPipeline } from "./browser-translation-pipeline.js";
 import { FuguangJobStore } from "./job-store.js";
 import { FuguangMediaHeaderRules } from "./media-header-rules.js";
@@ -163,12 +164,16 @@ var reconcileMediaHeaderLeases = FuguangMediaHeaderRules.reconcileMediaHeaderLea
 var updateMediaHeaderLeaseDomains = FuguangMediaHeaderRules.updateMediaHeaderLeaseDomains;
 var updateMediaRequestHeaderRuleDomains = FuguangMediaHeaderRules.updateMediaRequestHeaderRuleDomains;
 var buildMediaHeaderRules = FuguangMediaHeaderRules.buildMediaHeaderRules;
+var probeSoftCaptionCues = FuguangSoftCaptions.probeSoftCaptionCues;
+var languageIsVietnamese = FuguangSoftCaptions.languageIsVietnamese;
+var partitionCuesIntoChunks = FuguangSoftCaptions.partitionCuesIntoChunks;
 
 const MESSAGE = {
   GET_STATUS: "FUGUANG_GET_STATUS",
   GET_CANDIDATES: "FUGUANG_GET_CANDIDATES",
   ACTIVATE_PAGE: "FUGUANG_ACTIVATE_PAGE",
   START_PRELOAD_AUTO: "FUGUANG_START_PRELOAD_AUTO",
+  START_PRELOAD_FORCE_ASR: "FUGUANG_START_PRELOAD_FORCE_ASR",
   RETRY_PRELOAD: "FUGUANG_RETRY_PRELOAD",
   RETRY_PRELOAD_CHUNKS: "FUGUANG_RETRY_PRELOAD_CHUNKS",
   RERUN_ASR_PRELOAD: "FUGUANG_RERUN_ASR_PRELOAD",
@@ -182,6 +187,7 @@ const MESSAGE = {
   GET_PRELOAD_DIAGNOSTICS: "FUGUANG_GET_PRELOAD_DIAGNOSTICS",
   PAGE_MEDIA_FOUND: "FUGUANG_PAGE_MEDIA_FOUND",
   PAGE_CONTEXT_FOUND: "FUGUANG_PAGE_CONTEXT_FOUND",
+  PAGE_SOFT_CAPTIONS: "FUGUANG_PAGE_SOFT_CAPTIONS",
   ATTACH_VTT: "FUGUANG_ATTACH_VTT",
   ATTACH_VTT_TEXT: "FUGUANG_ATTACH_VTT_TEXT",
   DETACH_PRELOAD_VTT: "FUGUANG_DETACH_PRELOAD_VTT",
@@ -220,6 +226,8 @@ const WEB_FFMPEG_AUDIO_CACHE_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 const WEB_FFMPEG_AUDIO_CACHE_CLEANUP_INTERVAL_MINUTES = 60;
 const WEB_FFMPEG_AUDIO_CACHE_MIN_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 const BROWSER_JOB_LEDGER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SOFT_CAPTION_PROBE_WINDOW_MS = 2500;
+const SOFT_CAPTION_PROBE_POLL_MS = 250;
 const BROWSER_JOB_EXECUTION_LEASE_MS = 30_000;
 const BROWSER_JOB_EXECUTION_HEARTBEAT_MS = 10_000;
 const CAPTION_POSITION_STORAGE_KEY = "captionPosition";
@@ -648,6 +656,8 @@ async function handleMessage(message, sender) {
       return {};
     case MESSAGE.START_PRELOAD_AUTO:
       return startBestPreload(message.tabId, message.candidate);
+    case MESSAGE.START_PRELOAD_FORCE_ASR:
+      return startBestPreload(message.tabId, message.candidate, { forceAsr: true });
     case MESSAGE.RETRY_PRELOAD:
       return retryPreload(message.tabId);
     case MESSAGE.RETRY_PRELOAD_CHUNKS:
@@ -693,6 +703,9 @@ async function handleMessage(message, sender) {
       return {};
     case MESSAGE.PAGE_CONTEXT_FOUND:
       updateTabContext(sender.tab?.id, message.context, sender.frameId, sender.documentId);
+      return {};
+    case MESSAGE.PAGE_SOFT_CAPTIONS:
+      updateTabSoftCaptionProbe(sender.tab?.id, message.softCaptions);
       return {};
     case MESSAGE.OFFSCREEN_WEB_FFMPEG_PROGRESS:
       return applyOffscreenWebFfmpegProgress(message);
@@ -874,7 +887,7 @@ function canUseWebFfmpegExtraction(candidate) {
   );
 }
 
-async function startPreload(tabId, candidate) {
+async function startPreload(tabId, candidate, options = {}) {
   if (!candidate?.url) {
     throw new Error("请先选择一个媒体源。");
   }
@@ -907,6 +920,12 @@ async function startPreload(tabId, candidate) {
   clearPreloadSubtitleSuppression(tabId);
   await detachPreloadVtt(tabId);
   const metadata = buildPreloadMetadata(preloadCandidate, state, pageUrl);
+  if (!options.forceAsr) {
+    const softStart = await startSoftCaptionPreload(tabId, candidate, state, pageUrl, metadata, modelConfig);
+    if (softStart) {
+      return softStart;
+    }
+  }
   const payload = await startBrowserPreload(tabId, {
     ...preloadCandidate,
     pageUrl,
@@ -923,13 +942,13 @@ async function startPreload(tabId, candidate) {
   return { preload: payload.status || "queued", job: payload.job, result: payload.result };
 }
 
-async function startBestPreload(tabId, selectedCandidate = null) {
+async function startBestPreload(tabId, selectedCandidate = null, options = {}) {
   await refreshTabInfo(tabId);
   const candidate = selectedCandidate?.url ? selectedCandidate : getDisplayCandidates(tabId)[0];
   if (!candidate) {
     throw new Error("还没有发现可抽取的媒体源。请先播放或刷新页面后重试。");
   }
-  return startPreload(tabId, candidate);
+  return startPreload(tabId, candidate, options);
 }
 
 async function startBrowserPreload(tabId, candidate, metadata, modelConfig) {
@@ -1017,6 +1036,213 @@ async function startBrowserPreload(tabId, candidate, metadata, modelConfig) {
   observeBrowserJobInOffscreen(record).catch(() => {});
   runBrowserPreloadJob(jobId, record).catch(error => failBrowserPreloadJob(record, error));
   return { status: "running", job };
+}
+
+// Soft-caption-first acquisition (ADR-0003): probe tab state for platform captions
+// before audio extraction. Returns null when no usable track appears in the probe
+// window so the caller falls through to the normal extraction+ASR flow unchanged.
+async function startSoftCaptionPreload(tabId, candidate, state, pageUrl, metadata, modelConfig) {
+  const probe = await waitForSoftCaptionProbe(tabId);
+  if (!probe) {
+    return null;
+  }
+  const probeResult = probe.result;
+  const pageIdentity = pageUrl || probe.href || state.context?.href || "";
+  const start = Date.now();
+  try {
+    if (languageIsVietnamese(probeResult.language) &&
+        modelConfig.targetLanguage === "vi" &&
+        normalizeAsrLanguage(modelConfig.asr?.language) === "") {
+      return createVietnameseSoftCaptionJob(tabId, candidate, metadata, modelConfig, probeResult, pageIdentity);
+    }
+    return createSoftCaptionTranslationJob(tabId, candidate, metadata, modelConfig, probeResult, pageIdentity);
+  } finally {
+    recordSoftCaptionStartElapsed(Date.now() - start);
+  }
+}
+
+async function waitForSoftCaptionProbe(tabId) {
+  const deadline = Date.now() + SOFT_CAPTION_PROBE_WINDOW_MS;
+  while (Date.now() < deadline) {
+    const probe = readCurrentSoftCaptionProbe(tabId);
+    if (probe) {
+      return probe;
+    }
+    await new Promise(resolve => setTimeout(resolve, SOFT_CAPTION_PROBE_POLL_MS));
+  }
+  return readCurrentSoftCaptionProbe(tabId);
+}
+
+function readCurrentSoftCaptionProbe(tabId) {
+  const state = getState(tabId);
+  const probe = state.softCaptionProbe;
+  if (!probe || Array.isArray(probe.payloads) === false) {
+    return null;
+  }
+  const payloads = probe.payloads.filter(item => Array.isArray(item?.cues) && item.cues.length);
+  if (!payloads.length) {
+    return null;
+  }
+  const result = probeSoftCaptionCues({ payloads });
+  if (!result.ok || !result.cues.length) {
+    return null;
+  }
+  return { result, href: probe.href || "" };
+}
+
+function recordSoftCaptionStartElapsed() {
+  // Kept as a seam so start latency can be reported in diagnostics later; YAGNI on output.
+}
+
+function createVietnameseSoftCaptionJob(tabId, candidate, metadata, modelConfig, probeResult, pageIdentity) {
+  const chunks = partitionCuesIntoChunks(probeResult.cues, modelConfig.chunkSeconds);
+  const jobId = createDurableJobId();
+  const runToken = createDurableRunToken();
+  const job = createSoftCaptionJobShell(jobId, runToken, candidate, metadata, modelConfig, probeResult, pageIdentity, chunks.length);
+  job.status = "running";
+  job.stage = "completed";
+  job.extract = {
+    ...job.extract,
+    status: "completed",
+    progress: 100,
+    phase: "completed",
+    message: "Phụ đề gốc tiếng Việt đã có sẵn — đã gắn trực tiếp."
+  };
+  job.translation = {
+    ...job.translation,
+    status: "completed",
+    targetLanguage: "vi",
+    chunkStatuses: chunks.map(chunk => ({
+      ...createChunkStatus(chunk.index, "completed"),
+      status: "Phụ đề gốc tiếng Việt",
+      sourceCount: chunk.segments.length,
+      translatedCount: chunk.segments.length,
+      message: "Phụ đề gốc tiếng Việt đã có sẵn — đã gắn trực tiếp."
+    }))
+  };
+  const record = createSoftCaptionRecord(tabId, candidate, metadata, modelConfig, job, runToken, chunks, probeResult);
+  publishBrowserSubtitle(record);
+  finalizeSoftCaptionRecord(record, { message: "" });
+  attachBrowserJobVttIfReady(record).catch(() => {});
+  return { status: record.job.status, job: record.job };
+}
+
+async function createSoftCaptionTranslationJob(tabId, candidate, metadata, modelConfig, probeResult, pageIdentity) {
+  const chunks = partitionCuesIntoChunks(probeResult.cues, modelConfig.chunkSeconds);
+  const jobId = createDurableJobId();
+  const runToken = createDurableRunToken();
+  const job = createSoftCaptionJobShell(jobId, runToken, candidate, metadata, modelConfig, probeResult, pageIdentity, chunks.length);
+  job.status = "running";
+  job.stage = "retry_translation";
+  job.translation.chunkStatuses = chunks.map(chunk => ({
+    ...createChunkStatus(chunk.index, "asr_done"),
+    status: "原文就绪",
+    sourceCount: chunk.segments.length,
+    translatedCount: 0,
+    message: "Phụ đề nền tảng đã nhận — chờ dịch"
+  }));
+  const record = createSoftCaptionRecord(tabId, candidate, metadata, modelConfig, job, runToken, chunks, probeResult);
+  publishBrowserSubtitle(record);
+  return retryBrowserTranslationOnly(record, chunks.map(chunk => chunk.index), { failedOnly: false, resetAttempts: true });
+}
+
+function createSoftCaptionJobShell(jobId, runToken, candidate, metadata, modelConfig, probeResult, pageIdentity, chunkCount) {
+  const pageUrl = metadata.pageUrl || pageIdentity || "";
+  const sourceUrl = pageUrl || probeResult.href || candidate.url || "";
+  return {
+    id: jobId,
+    runToken,
+    pipeline: "soft-caption",
+    status: "queued",
+    stage: "queued",
+    source: sourceUrl,
+    sourceUrl,
+    originalSourceUrl: sourceUrl,
+    metadata: {
+      ...metadata,
+      pageUrl,
+      sourceUrl,
+      executionSourceUrl: sourceUrl,
+      originalSourceUrl: sourceUrl,
+      softCaption: {
+        platform: probeResult.platform,
+        source: probeResult.source,
+        language: probeResult.language
+      }
+    },
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    extract: {
+      status: "completed",
+      progress: 100,
+      phase: "completed",
+      message: "使用平台字幕，跳过音频抽取和 ASR。",
+      chunkCount: 0,
+      availableSeconds: Math.max(0, ...probeResult.cues.map(cue => Number(cue.end) || 0)),
+      duration: metadata.duration || Math.max(0, ...probeResult.cues.map(cue => Number(cue.end) || 0)),
+      chunkSeconds: modelConfig.chunkSeconds,
+      asrChunkSeconds: 0,
+      bitrate: "",
+      elapsedSeconds: 0
+    },
+    translation: {
+      status: "running",
+      targetLanguage: modelConfig.targetLanguage,
+      chunkCount: chunkCount,
+      chunksTotal: chunkCount,
+      chunksDone: 0,
+      chunksFailed: 0,
+      chunksAsr: 0,
+      chunksTranslating: 0,
+      chunkStatuses: [],
+      segmentCount: 0,
+      sourceSegments: probeResult.cues.length,
+      translatedSegments: 0,
+      asrWorkers: 0,
+      translationWorkers: modelConfig.workers,
+      workers: modelConfig.workers
+    }
+  };
+}
+
+function createSoftCaptionRecord(tabId, candidate, metadata, modelConfig, job, runToken, chunks, probeResult) {
+  const sourceSegmentsByChunk = new Map(
+    chunks.map(chunk => [chunk.index, normalizeBrowserSourceSegmentsForTranslation(chunk.segments, chunk.index)])
+  );
+  const record = {
+    tabId,
+    runToken,
+    candidate: {
+      url: job.metadata.sourceUrl,
+      title: metadata.title || "",
+      pageUrl: job.metadata.pageUrl
+    },
+    selectedCandidate: candidate,
+    presentationBinding: createBrowserPresentationBinding(tabId, candidate, job.metadata.pageUrl),
+    metadata: job.metadata,
+    modelConfig,
+    job,
+    startedAt: Date.now(),
+    cancelled: false,
+    abortController: new AbortController(),
+    sourceSegmentsByChunk,
+    translatedSegmentsByChunk: new Map(),
+    browserAsrDiagnosticsByChunk: new Map(),
+    audioChunks: [],
+    pipeline: "soft-caption"
+  };
+  browserPreloadJobs.set(job.id, record);
+  publishBrowserPreloadJob(record);
+  return record;
+}
+
+function finalizeSoftCaptionRecord(record, { message }) {
+  record.job.status = "completed";
+  record.job.stage = message ? "completed_with_warnings" : "completed";
+  record.job.translation.status = record.job.stage;
+  record.job.error = message || "";
+  record.job.extract.elapsedSeconds = elapsedSeconds(record.startedAt);
+  publishBrowserPreloadJob(record);
 }
 
 function failBrowserPreloadJob(record, error) {
@@ -9444,6 +9670,39 @@ function pickNonNegativeFinite(...values) {
     }
   }
   return null;
+}
+
+function updateTabSoftCaptionProbe(tabId, softCaptions) {
+  if (!tabId || !softCaptions || !Array.isArray(softCaptions.payloads)) {
+    return;
+  }
+  const state = getState(tabId);
+  const href = String(softCaptions.href || state.context?.href || "");
+  const probed = [];
+  for (const payload of softCaptions.payloads) {
+    if (!payload || typeof payload !== "object") {
+      continue;
+    }
+    const result = probeSoftCaptionCues({
+      platform: payload.platform,
+      payloads: [payload]
+    });
+    probed.push({
+      platform: payload.platform || "html5",
+      kind: payload.kind || "",
+      source: result.source || payload.source || "",
+      language: result.language || payload.language || "",
+      cues: result.cues
+    });
+  }
+  if (!probed.length) {
+    return;
+  }
+  state.softCaptionProbe = {
+    href,
+    payloads: probed,
+    receivedAt: Date.now()
+  };
 }
 
 function addPageMediaCandidate(tabId, media, frameId = 0, documentId = "") {

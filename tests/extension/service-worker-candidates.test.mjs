@@ -246,6 +246,8 @@ const taskRuntimeProtocolSource = fs.readFileSync(new URL("../../extension/src/s
 const jobStoreSource = fs.readFileSync(new URL("../../extension/src/background/job-store.js", import.meta.url), "utf8")
   .replace('import { FuguangJobContract } from "../shared/job-contract.js";\n\n', "")
   .replace("export const FuguangJobStore =", "var FuguangJobStore =");
+const softCaptionsSource = fs.readFileSync(new URL("../../extension/src/background/soft-captions.js", import.meta.url), "utf8")
+  .replace("export const FuguangSoftCaptions =", "var FuguangSoftCaptions =");
 const source = fs.readFileSync(new URL("../../extension/src/background/service-worker.js", import.meta.url), "utf8")
   .replace('import { FuguangBrowserAsrWorkflow } from "./browser-asr-workflow.js";\n', "")
   .replace('import { FuguangBrowserAsrProvider } from "./browser-asr-provider.js";\n', "")
@@ -254,6 +256,7 @@ const source = fs.readFileSync(new URL("../../extension/src/background/service-w
   .replace('import { FuguangBrowserMediaCandidates } from "./browser-media-candidates.js";\n', "")
   .replace('import { FuguangBrowserModelProfiles } from "./browser-model-profiles.js";\n', "")
   .replace('import { FuguangBrowserFunAsrProvider } from "./browser-funasr-provider.js";\n', "")
+  .replace('import { FuguangSoftCaptions } from "./soft-captions.js";\n', "")
   .replace('import { FuguangBrowserTranslationPipeline } from "./browser-translation-pipeline.js";\n', "")
   .replace('import { FuguangJobStore } from "./job-store.js";\n', "")
   .replace('import { FuguangMediaHeaderRules } from "./media-header-rules.js";\n', "")
@@ -296,6 +299,8 @@ Object.assign(context, context.FuguangBrowserTranslationPipeline);
 vm.runInContext(mediaHeaderRulesSource, context, { filename: "media-header-rules.js" });
 vm.runInContext(jobContractSource, context, { filename: "job-contract.js" });
 vm.runInContext(taskRuntimeProtocolSource, context, { filename: "task-runtime-protocol.js" });
+vm.runInContext(softCaptionsSource, context, { filename: "soft-captions.js" });
+Object.assign(context, context.FuguangSoftCaptions);
 vm.runInContext(jobStoreSource, context, { filename: "job-store.js" });
 context.FuguangJobStore.create = context.FuguangJobStore.createMemory;
 vm.runInContext(source, context, { filename: "service-worker.js" });
@@ -17929,4 +17934,257 @@ for (let tabs = 0; tabs < 8; tabs++) {
     for (let i = 0; i < 3; i++) assert.equal(results[i].status, failures & (1 << i) ? "rejected" : "fulfilled");
     for (const tab of [0, 1]) assert.deepEqual(finished[tab], [0, 1, 2].filter(i => ((tabs >> i) & 1) === tab));
   }
+}
+
+{
+  // Soft-caption job record flows through the existing translation-only retry path:
+  // pipeline "soft-caption", chunk statuses seeded at asr_done, then offscreen start.
+  const modelSettingsVersion = vm.runInContext("MODEL_SETTINGS_VERSION", context);
+  const originalLocalGet = chrome.storage.local.get;
+  const originalLocalSet = chrome.storage.local.set;
+  const originalSyncRemove = chrome.storage.sync.remove;
+  const originalTranslate = context.translateBrowserSegments;
+  const originalTranscribe = context.transcribeBrowserAudioChunk;
+  const originalFunAsr = context.transcribeDashScopeFunAsrFile;
+  const originalEnsureSubtitleOverlay = context.ensureSubtitleOverlay;
+  const originalAttachBrowserJobVttIfReady = context.attachBrowserJobVttIfReady;
+  const stored = {
+    modelSettingsVersion,
+    selectedAsrProfileId: "openai_whisper",
+    selectedLlmProfileId: "test_llm",
+    targetLanguage: "zh-CN",
+    asrProfiles: [
+      { id: "openai_whisper", name: "OpenAI Whisper", providerType: "openai", baseUrl: "https://api.openai.com/v1", model: "whisper-1", apiKey: "asr-key" }
+    ],
+    llmProfiles: [
+      { id: "test_llm", name: "Test LLM", providerType: "openai", baseUrl: "https://llm.current/v1", model: "current-llm", apiKey: "llm-key" }
+    ],
+    translationWorkers: 1
+  };
+  let asrCalls = 0;
+  let funAsrCalls = 0;
+  chrome.storage.local.get = async () => stored;
+  chrome.storage.local.set = async () => {};
+  chrome.storage.sync.remove = async () => {};
+  context.translateBrowserSegments = async segments =>
+    segments.map(segment => ({ ...segment, text: `译文-${segment.text}` }));
+  context.transcribeBrowserAudioChunk = async () => {
+    asrCalls += 1;
+    return [];
+  };
+  context.transcribeDashScopeFunAsrFile = async () => {
+    funAsrCalls += 1;
+    return {};
+  };
+  context.ensureSubtitleOverlay = async () => {};
+  context.attachBrowserJobVttIfReady = async () => {};
+  try {
+    const cues = [
+      { start: 0, end: 10, text: "第一段原文" },
+      { start: 10, end: 30, text: "第二段原文" }
+    ];
+    const chunks = context.partitionCuesIntoChunks(cues, 60);
+    assert.equal(chunks.length, 1, JSON.stringify(chunks));
+    const runtimeMessageCount = taskRuntimeSent.length;
+    context.setTabStatus(4030, {
+      page: { title: "Soft source", url: "https://example.test/watch/soft-caption" },
+      context: { href: "https://example.test/watch/soft-caption" },
+      softCaptionProbe: {
+        href: "https://example.test/watch/soft-caption",
+        payloads: [{
+          platform: "bilibili",
+          kind: "subtitleBody",
+          language: "",
+          source: "page-state",
+          cues
+        }],
+        receivedAt: Date.now()
+      }
+    });
+    const result = await context.startSoftCaptionPreload(
+      4030,
+      { url: "https://media.example.test/soft.mp4", kind: "video", ext: "mp4", duration: 30 },
+      context.getState(4030),
+      "https://example.test/watch/soft-caption",
+      { title: "Soft source", pageUrl: "https://example.test/watch/soft-caption", sourceUrl: "" },
+      {
+        asr: { providerType: "openai", baseUrl: "https://api.openai.com/v1", model: "whisper-1", apiKey: "asr-key" },
+        translation: { providerType: "openai", baseUrl: "https://llm.current/v1", model: "current-llm", apiKey: "llm-key" },
+        targetLanguage: "zh-CN",
+        asrWorkers: 1,
+        workers: 1,
+        chunkSeconds: 60
+      }
+    );
+    assert.equal(result.accepted, true);
+    assert.equal(result.pending, true);
+    assert.equal(result.job.pipeline, "soft-caption");
+    assert.equal(result.job.translation.asrWorkers, 0);
+    assert.equal(result.job.translation.chunkStatuses.length, 1);
+    assert.equal(result.job.translation.chunkStatuses[0].stage, "asr_done");
+    assert.equal(result.job.translation.chunkStatuses[0].sourceCount, chunks[0].segments.length);
+    assert.equal(asrCalls, 0, "soft-caption jobs must not run ASR");
+    assert.equal(funAsrCalls, 0);
+    assert.ok(taskRuntimeSent.slice(runtimeMessageCount).some(message =>
+      message.type === "FUGUANG_TASK_RUNTIME_START_JOB"
+      && message.snapshot?.job?.id === result.job.id
+    ));
+    assert.equal(result.job.metadata.softCaption.platform, "bilibili");
+    context.softCaptionTestId = result.job.id;
+    const record = vm.runInContext("browserPreloadJobs.get(softCaptionTestId)", context);
+    assert.equal(record.sourceSegmentsByChunk.get(0).length, chunks[0].segments.length);
+    assert.equal(record.sourceSegmentsByChunk.get(0)[0].text, "第一段原文");
+    vm.runInContext("browserPreloadJobs.delete(softCaptionTestId); delete softCaptionTestId;", context);
+  } finally {
+    chrome.storage.local.get = originalLocalGet;
+    chrome.storage.local.set = originalLocalSet;
+    chrome.storage.sync.remove = originalSyncRemove;
+    context.translateBrowserSegments = originalTranslate;
+    context.transcribeBrowserAudioChunk = originalTranscribe;
+    context.transcribeDashScopeFunAsrFile = originalFunAsr;
+    context.ensureSubtitleOverlay = originalEnsureSubtitleOverlay;
+    context.attachBrowserJobVttIfReady = originalAttachBrowserJobVttIfReady;
+  }
+}
+
+{
+  // PAGE_SOFT_CAPTIONS stores the latest validated probe payload in tab state.
+  const tabId = 4031;
+  await context.handleMessage({
+    type: "FUGUANG_PAGE_SOFT_CAPTIONS",
+    softCaptions: {
+      href: "https://www.bilibili.com/video/BV1Soft",
+      payloads: [
+        {
+          platform: "bilibili",
+          kind: "subtitleBody",
+          language: "",
+          source: "page-state",
+          cues: [
+            { start: 0, end: 2, text: "<i>你好</i>" },
+            { start: 2, end: 4, text: "世界" }
+          ]
+        }
+      ]
+    }
+  }, { tab: { id: tabId }, frameId: 0 });
+  const probe = context.getState(tabId).softCaptionProbe;
+  assert.ok(probe, "probe payload must be stored in tab state");
+  assert.equal(probe.href, "https://www.bilibili.com/video/BV1Soft");
+  assert.ok(Number(probe.receivedAt) > 0);
+  const payload = probe.payloads[0];
+  assert.equal(payload.platform, "bilibili");
+  assert.equal(payload.cues.length, 1, "adjacent rolling cues are merged during validation");
+  assert.equal(payload.cues[0].text, "你好世界", "probe cues are validated and cleaned before storage");
+}
+
+{
+  // An already-Vietnamese track with source language auto skips translation entirely.
+  const modelSettingsVersion = vm.runInContext("MODEL_SETTINGS_VERSION", context);
+  const originalLocalGet = chrome.storage.local.get;
+  const originalLocalSet = chrome.storage.local.set;
+  const originalSyncRemove = chrome.storage.sync.remove;
+  const originalTranslate = context.translateBrowserSegments;
+  const originalEnsureSubtitleOverlay = context.ensureSubtitleOverlay;
+  const originalAttachBrowserJobVttIfReady = context.attachBrowserJobVttIfReady;
+  const stored = {
+    modelSettingsVersion,
+    selectedAsrProfileId: "openai_whisper",
+    selectedLlmProfileId: "test_llm",
+    targetLanguage: "vi",
+    asrProfiles: [
+      { id: "openai_whisper", name: "OpenAI Whisper", providerType: "openai", baseUrl: "https://api.openai.com/v1", model: "whisper-1", apiKey: "asr-key" }
+    ],
+    llmProfiles: [
+      { id: "test_llm", name: "Test LLM", providerType: "openai", baseUrl: "https://llm.current/v1", model: "current-llm", apiKey: "llm-key" }
+    ],
+    translationWorkers: 1
+  };
+  let translationCalls = 0;
+  chrome.storage.local.get = async () => stored;
+  chrome.storage.local.set = async () => {};
+  chrome.storage.sync.remove = async () => {};
+  context.translateBrowserSegments = async segments => {
+    translationCalls += 1;
+    return segments;
+  };
+  context.ensureSubtitleOverlay = async () => {};
+  context.attachBrowserJobVttIfReady = async () => {};
+  try {
+    context.setTabStatus(4032, {
+      page: { title: "Vietnamese source", url: "https://www.bilibili.com/video/BV1Viet" },
+      context: { href: "https://www.bilibili.com/video/BV1Viet" },
+      softCaptionProbe: {
+        href: "https://www.bilibili.com/video/BV1Viet",
+        payloads: [{
+          platform: "bilibili",
+          kind: "subtitleBody",
+          language: "vi",
+          source: "page-state",
+          cues: [{ start: 0, end: 8, text: "Phụ đề tiếng Việt có sẵn" }]
+        }],
+        receivedAt: Date.now()
+      }
+    });
+    const result = await context.startSoftCaptionPreload(
+      4032,
+      { url: "https://media.example.test/viet.mp4", kind: "video", ext: "mp4", duration: 8 },
+      context.getState(4032),
+      "https://www.bilibili.com/video/BV1Viet",
+      { title: "Vietnamese source", pageUrl: "https://www.bilibili.com/video/BV1Viet", sourceUrl: "" },
+      {
+        asr: { providerType: "openai", baseUrl: "https://api.openai.com/v1", model: "whisper-1", apiKey: "asr-key" },
+        translation: { providerType: "openai", baseUrl: "https://llm.current/v1", model: "current-llm", apiKey: "llm-key" },
+        targetLanguage: "vi",
+        asrWorkers: 1,
+        workers: 1,
+        chunkSeconds: 60
+      }
+    );
+    assert.equal(translationCalls, 0, "same-language tracks must skip LLM translation");
+    assert.equal(result.job.status, "completed");
+    assert.equal(result.job.translation.chunkStatuses[0].stage, "completed");
+    assert.equal(result.job.translation.vttText.includes("Phụ đề tiếng Việt có sẵn"), true, "the native track is attached as the subtitle");
+    assert.equal(result.job.translation.sourceSegments, 1);
+    assert.equal(result.job.translation.translatedSegments, 0, "no translation ran; the display falls back to the source cues");
+    context.softCaptionVietJobId = result.job.id;
+    const record = vm.runInContext("browserPreloadJobs.get(softCaptionVietJobId)", context);
+    assert.equal(record.translatedSegmentsByChunk.has(0), false, "no translated segments are stored when translation is skipped");
+    vm.runInContext("browserPreloadJobs.delete(softCaptionVietJobId); delete softCaptionVietJobId;", context);
+  } finally {
+    chrome.storage.local.get = originalLocalGet;
+    chrome.storage.local.set = originalLocalSet;
+    chrome.storage.sync.remove = originalSyncRemove;
+    context.translateBrowserSegments = originalTranslate;
+    context.ensureSubtitleOverlay = originalEnsureSubtitleOverlay;
+    context.attachBrowserJobVttIfReady = originalAttachBrowserJobVttIfReady;
+  }
+}
+
+{
+  // A stale or empty probe must not block the normal extraction start.
+  context.setTabStatus(4033, {
+    page: { title: "No captions", url: "https://example.test/watch/no-captions" },
+    context: { href: "https://example.test/watch/no-captions" },
+    softCaptionProbe: {
+      href: "https://example.test/watch/no-captions",
+      payloads: [{ platform: "bilibili", kind: "subtitleBody", language: "", source: "page-state", cues: [] }],
+      receivedAt: Date.now()
+    }
+  });
+  assert.equal(await context.startSoftCaptionPreload(
+    4033,
+    { url: "https://media.example.test/plain.mp4", kind: "video", ext: "mp4", duration: 10 },
+    context.getState(4033),
+    "https://example.test/watch/no-captions",
+    { title: "No captions", pageUrl: "https://example.test/watch/no-captions", sourceUrl: "" },
+    {
+      asr: { providerType: "openai", baseUrl: "https://api.openai.com/v1", model: "whisper-1", apiKey: "asr-key" },
+      translation: { providerType: "openai", baseUrl: "https://llm.current/v1", model: "current-llm", apiKey: "llm-key" },
+      targetLanguage: "vi",
+      asrWorkers: 1,
+      workers: 1,
+      chunkSeconds: 60
+    }
+  ), null, "an empty probe falls through to the extraction+ASR flow");
 }
