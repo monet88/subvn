@@ -233,11 +233,32 @@
             <span data-i18n="backgroundOpacity">背景透明度 %</span>
             <input id="subtitleBackgroundOpacity" type="number" min="0" max="95">
           </label>
+          <label>
+            <span data-i18n="subtitlePreset">字幕预设</span>
+            <select id="subtitlePreset">
+              <option value="outline" data-i18n="subtitlePresetOutline">描边</option>
+              <option value="box_outline" data-i18n="subtitlePresetBoxOutline">半透明底框（默认）</option>
+              <option value="glass_box" data-i18n="subtitlePresetGlassBox">毛玻璃底框</option>
+              <option value="cinema" data-i18n="subtitlePresetCinema">影院暗条</option>
+              <option value="cinema_outline" data-i18n="subtitlePresetCinemaOutline">影院暗条 + 描边</option>
+              <option value="light_box" data-i18n="subtitlePresetLightBox">浅色底框</option>
+            </select>
+          </label>
+          <label>
+            <span data-i18n="cinemaDimPercent">影院调暗 %</span>
+            <input id="cinemaDimPercent" type="number" min="0" max="60">
+          </label>
+          <label class="settings-check">
+            <input id="subtitleLockCenter" type="checkbox">
+            <span data-i18n="subtitleLockCenter">锁定居中</span>
+          </label>
         </div>
+        <button id="resetCaptionPosition" type="button" data-i18n="resetCaptionPosition">重置字幕位置</button>
         <button id="saveSettings" type="button" data-i18n="saveSettings">保存设置</button>
         <p id="message" class="message"></p>
       </section>
     </main>
+    <script src="../content/subtitle-preset-resolver.js"></script>
     <script src="subtitle-format.js"></script>
     <script src="subtitle-output.js"></script>
     <script src="subtitle-cache-utils.js"></script>

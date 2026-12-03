@@ -43,6 +43,8 @@
         "https://*/*"
       ],
       "js": [
+        "src/content/subtitle-preset-resolver.js",
+        "src/content/cinema-dimmer.js",
         "src/content/subtitle-overlay.js",
         "src/content/media-bridge.js"
       ],

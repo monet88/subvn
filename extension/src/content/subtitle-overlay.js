@@ -25,10 +25,18 @@
 
   const POSITION_STORAGE_KEY = "captionPosition";
   const LEGACY_TOP_RATIO_KEY = "captionTopRatio";
+  const {
+    normalizeSubtitlePreset,
+    resolveSubtitlePresetStyle
+  } = globalThis.FuguangSubtitlePresets || {};
+  const { applyCinemaDimmer, restoreCinemaDimmer } = globalThis.FuguangCinemaDimmer || {};
   const SETTINGS_DEFAULTS = {
     subtitleFontSize: 28,
     subtitleBackgroundOpacity: 78,
-    subtitleOverlayEnabled: true
+    subtitleOverlayEnabled: true,
+    subtitlePreset: "box_outline",
+    subtitleLockCenter: true,
+    cinemaDimPercent: 0
   };
   const DEFAULT_POSITION = { x: 0.5, y: 0.72 };
   const MIN_POSITION_RATIO = 0.04;
@@ -37,6 +45,8 @@
   const MEDIA_REPLACEMENT_GRACE_MS = 3000;
   let captionPosition = { ...DEFAULT_POSITION };
   let captionSettings = { ...SETTINGS_DEFAULTS };
+  let appliedStyleKey = "";
+  let dimmedMediaElement = null;
   let isDragging = false;
   let dragOffsetX = 0;
   let dragOffsetY = 0;
@@ -58,6 +68,8 @@
   function handleRuntimeMessage(message, _sender, sendResponse) {
     if (!isActiveOwner()) {
       if (message?.type === MESSAGE.DETACH_PRELOAD_VTT) {
+        restoreCinemaDimmer(dimmedMediaElement);
+        dimmedMediaElement = null;
         detachActiveVttController();
         clearCaption();
         sendResponse({ ok: false, stale: true });
@@ -164,6 +176,8 @@
     } catch {
       // Old content script contexts can be invalidated during extension reload.
     }
+    restoreCinemaDimmer(dimmedMediaElement);
+    dimmedMediaElement = null;
     detachActiveVttController();
     clearCaption({ force: true });
     document.removeEventListener("fullscreenchange", handleFullscreenChange);
@@ -303,19 +317,32 @@
     }
   }
 
-  function ensureStyle() {
-    if (document.getElementById(STYLE_ID)) {
+  function ensureStyle(force = false) {
+    const styleKey = `${captionSettings.subtitlePreset}:${captionSettings.subtitleBackgroundOpacity}`;
+    if (!force && styleKey === appliedStyleKey && document.getElementById(STYLE_ID)) {
       return;
     }
-    const style = document.createElement("style");
+    const style = document.getElementById(STYLE_ID) || document.createElement("style");
     style.id = STYLE_ID;
-    style.textContent = `
+    style.textContent = buildOverlayStyleText(captionSettings.subtitlePreset, captionSettings.subtitleBackgroundOpacity);
+    if (!style.parentElement) {
+      document.documentElement.appendChild(style);
+    }
+    appliedStyleKey = styleKey;
+  }
+
+  function buildOverlayStyleText(preset, opacityPercent) {
+    const style = resolveSubtitlePresetStyle(preset, opacityPercent);
+    const primaryShadowValue = style.primaryOutline === "none" ? "none" : style.primaryOutline;
+    return `
       #${OVERLAY_ID} {
         align-items: center;
-        background: rgba(22, 22, 24, var(--fuguang-caption-bg-opacity, 0.78));
+        background: ${style.background};
+        border: ${style.border};
         border-radius: 5px;
+        box-shadow: ${style.boxShadow};
         box-sizing: border-box;
-        color: #ffffff;
+        color: ${style.primaryColor};
         cursor: grab;
         display: flex;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -331,7 +358,7 @@
         pointer-events: auto;
         position: fixed;
         text-align: center;
-        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+        text-shadow: ${primaryShadowValue};
         top: 72vh;
         transform: translate(-50%, -50%);
         transition: background-color 120ms ease, opacity 120ms ease;
@@ -347,7 +374,7 @@
 
       #${OVERLAY_ID}:hover,
       #${OVERLAY_ID}.is-dragging {
-        background: rgba(18, 18, 20, var(--fuguang-caption-bg-hover-opacity, 0.86));
+        background: ${style.hoverBackground};
       }
 
       #${OVERLAY_ID}.is-dragging {
@@ -407,12 +434,12 @@
 
       video.${NATIVE_CUE_CLASS}::cue,
       audio.${NATIVE_CUE_CLASS}::cue {
-        background-color: rgba(22, 22, 24, var(--fuguang-caption-bg-opacity, 0.78));
-        color: #ffffff;
+        background-color: ${style.background};
+        color: ${style.primaryColor};
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
         font-size: var(--fuguang-caption-font-size, 28px);
         line-height: 1.38;
-        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+        text-shadow: ${primaryShadowValue};
       }
 
       #${LEGACY_OVERLAY_ID} {
@@ -422,7 +449,6 @@
         visibility: hidden !important;
       }
     `;
-    document.documentElement.appendChild(style);
   }
 
   function removeStaleOverlayDom() {
@@ -610,28 +636,54 @@
     if (areaName !== "sync") {
       return;
     }
-    if (!changes.subtitleFontSize && !changes.subtitleBackgroundOpacity && !changes.subtitleOverlayEnabled) {
+    if (
+      !changes.subtitleFontSize &&
+      !changes.subtitleBackgroundOpacity &&
+      !changes.subtitleOverlayEnabled &&
+      !changes.subtitlePreset &&
+      !changes.subtitleLockCenter &&
+      !changes.cinemaDimPercent
+    ) {
       if (!changes[POSITION_STORAGE_KEY]) {
         return;
       }
     }
-    if (changes[POSITION_STORAGE_KEY]?.newValue) {
+    // A removed captionPosition (sidepanel reset button) resets to the default placement.
+    if (changes[POSITION_STORAGE_KEY]) {
       const stored = changes[POSITION_STORAGE_KEY].newValue;
-      captionPosition = clampPosition(
-        {
-          x: Number(stored.x),
-          y: Number(stored.y)
-        },
-        document.getElementById(OVERLAY_ID)
-      );
+      captionPosition = stored && typeof stored === "object"
+        ? clampPosition(
+          {
+            x: Number(stored.x),
+            y: Number(stored.y)
+          },
+          document.getElementById(OVERLAY_ID)
+        )
+        : { ...DEFAULT_POSITION };
       applyCaptionPosition(document.getElementById(OVERLAY_ID));
     }
+    const presetChanged = changes.subtitlePreset?.newValue !== undefined &&
+      normalizeSubtitlePreset(changes.subtitlePreset.newValue) !== captionSettings.subtitlePreset;
+    const opacityChanged = changes.subtitleBackgroundOpacity?.newValue !== undefined &&
+      clampNumber(Number(changes.subtitleBackgroundOpacity.newValue), 0, 95) !== captionSettings.subtitleBackgroundOpacity;
     captionSettings = normalizeCaptionSettings({
       subtitleFontSize: changes.subtitleFontSize?.newValue ?? captionSettings.subtitleFontSize,
       subtitleBackgroundOpacity: changes.subtitleBackgroundOpacity?.newValue ?? captionSettings.subtitleBackgroundOpacity,
-      subtitleOverlayEnabled: changes.subtitleOverlayEnabled?.newValue ?? captionSettings.subtitleOverlayEnabled
+      subtitleOverlayEnabled: changes.subtitleOverlayEnabled?.newValue ?? captionSettings.subtitleOverlayEnabled,
+      subtitlePreset: changes.subtitlePreset?.newValue ?? captionSettings.subtitlePreset,
+      subtitleLockCenter: changes.subtitleLockCenter?.newValue ?? captionSettings.subtitleLockCenter,
+      cinemaDimPercent: changes.cinemaDimPercent?.newValue ?? captionSettings.cinemaDimPercent
     });
     applyCaptionSettings();
+    if (presetChanged || opacityChanged) {
+      ensureStyle(true);
+    }
+    if (changes.subtitleLockCenter?.newValue !== undefined && captionSettings.subtitleLockCenter) {
+      captionPosition.x = DEFAULT_POSITION.x;
+      applyCaptionPosition(document.getElementById(OVERLAY_ID));
+      scheduleCaptionPositionSave();
+    }
+    applyCinemaDimmerSetting();
     if (!captionSettings.subtitleOverlayEnabled) {
       detachActiveVttController();
       clearCaption();
@@ -642,17 +694,17 @@
 
   function applyCaptionSettings() {
     const root = document.documentElement;
-    const opacity = clampNumber(captionSettings.subtitleBackgroundOpacity, 0, 95) / 100;
     root.style.setProperty("--fuguang-caption-font-size", `${clampNumber(captionSettings.subtitleFontSize, 18, 48)}px`);
-    root.style.setProperty("--fuguang-caption-bg-opacity", String(opacity));
-    root.style.setProperty("--fuguang-caption-bg-hover-opacity", String(Math.min(0.96, opacity + 0.08)));
   }
 
   function normalizeCaptionSettings(data) {
     return {
       subtitleFontSize: clampNumber(Number(data.subtitleFontSize), 18, 48),
       subtitleBackgroundOpacity: clampNumber(Number(data.subtitleBackgroundOpacity), 0, 95),
-      subtitleOverlayEnabled: data.subtitleOverlayEnabled !== false
+      subtitleOverlayEnabled: data.subtitleOverlayEnabled !== false,
+      subtitlePreset: normalizeSubtitlePreset(data.subtitlePreset),
+      subtitleLockCenter: data.subtitleLockCenter !== false,
+      cinemaDimPercent: clampNumber(Math.round(Number(data.cinemaDimPercent)), 0, 60)
     };
   }
 
@@ -660,10 +712,28 @@
     const { width, height } = getOverlayPositionBounds(overlay);
     const halfWidth = overlay ? overlay.offsetWidth / 2 / width : MIN_POSITION_RATIO;
     const halfHeight = overlay ? overlay.offsetHeight / 2 / height : MIN_POSITION_RATIO;
+    // Center lock keeps subtitles horizontally centered while vertical dragging stays free.
+    if (captionSettings.subtitleLockCenter) {
+      return {
+        x: DEFAULT_POSITION.x,
+        y: clampNumber(Number(position.y), Math.max(MIN_POSITION_RATIO, halfHeight), Math.min(MAX_POSITION_RATIO, 1 - halfHeight))
+      };
+    }
     return {
       x: clampNumber(Number(position.x), Math.max(MIN_POSITION_RATIO, halfWidth), Math.min(MAX_POSITION_RATIO, 1 - halfWidth)),
       y: clampNumber(Number(position.y), Math.max(MIN_POSITION_RATIO, halfHeight), Math.min(MAX_POSITION_RATIO, 1 - halfHeight))
     };
+  }
+
+  function resetCaptionPosition() {
+    captionPosition = { ...DEFAULT_POSITION };
+    try {
+      chrome.storage.sync.remove(POSITION_STORAGE_KEY).catch(() => {});
+    } catch {
+      // The page may still have an old content script after the extension is reloaded.
+    }
+    applyCaptionPosition(document.getElementById(OVERLAY_ID));
+    activeVttController?.updateCaption?.();
   }
 
   function getFullscreenOverlayMount(overlay) {
@@ -1126,7 +1196,27 @@
     controller.mediaRebindAuthorized = false;
     clearExpiredJobMediaBinding(controller);
     controller.events.forEach(event => next.addEventListener(event, controller.updateCaption));
+    syncCinemaDimmerToMedia(next);
     return next;
+  }
+
+  function syncCinemaDimmerToMedia(media) {
+    if (dimmedMediaElement && dimmedMediaElement !== media) {
+      restoreCinemaDimmer(dimmedMediaElement);
+      dimmedMediaElement = null;
+    }
+    if (captionSettings.cinemaDimPercent > 0 && media && isMediaElement(media)) {
+      if (applyCinemaDimmer(media, captionSettings.cinemaDimPercent)) {
+        dimmedMediaElement = media;
+      }
+    } else if (dimmedMediaElement && captionSettings.cinemaDimPercent <= 0) {
+      restoreCinemaDimmer(dimmedMediaElement);
+      dimmedMediaElement = null;
+    }
+  }
+
+  function applyCinemaDimmerSetting() {
+    syncCinemaDimmerToMedia(activeVttController?.media || findPrimaryVideo());
   }
 
   function noteControllerMediaUnavailable(controller) {
@@ -1211,6 +1301,10 @@
     }
     window.clearInterval(interval);
     activeVttController = null;
+    if (captionSettings.cinemaDimPercent > 0 && dimmedMediaElement) {
+      restoreCinemaDimmer(dimmedMediaElement);
+      dimmedMediaElement = null;
+    }
   }
 
   function syncNativeFullscreenSubtitles(controller, media) {

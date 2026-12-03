@@ -54,6 +54,7 @@ class FakeElement {
     this.listeners = new Map();
     this.style = {
       values: new Map(),
+      filter: "",
       setProperty: (name, value) => this.style.values.set(name, String(value))
     };
     const classes = new Set();
@@ -318,7 +319,8 @@ function createHarness({ settings = {}, videos = [new FakeMedia()], legacyOverla
     storage: {
       sync: {
         get: async defaults => ({ ...defaults, ...settings }),
-        set: async () => {}
+        set: async () => {},
+        remove: async () => {}
       },
       onChanged: {
         addListener(listener) {
@@ -345,8 +347,20 @@ function createHarness({ settings = {}, videos = [new FakeMedia()], legacyOverla
     Number,
     String,
     Boolean,
-    Promise
+    Promise,
+    WeakMap
   });
+
+  // The overlay expects its chrome-free helper modules to already be present, mirroring
+  // the manifest's content_scripts ordering (resolver -> dimmer -> overlay).
+  const readExtensionSource = name => fs.readFileSync(
+    new URL(`../../extension/src/content/${name}`, import.meta.url),
+    "utf8"
+  );
+  const resolverSource = readExtensionSource("subtitle-preset-resolver.js");
+  const dimmerSource = readExtensionSource("cinema-dimmer.js");
+  vm.runInContext(resolverSource, context, { filename: "subtitle-preset-resolver.js" });
+  vm.runInContext(dimmerSource, context, { filename: "cinema-dimmer.js" });
 
   assert.equal(source.includes("FUGUANG_SET_CAPTION"), false);
   assert.equal(source.includes("FUGUANG_CLEAR_CAPTION"), false);

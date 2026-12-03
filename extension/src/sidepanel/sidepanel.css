@@ -597,6 +597,12 @@ button:disabled {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.settings-check {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+
 .metric {
   background: rgba(230, 240, 248, 0.8);
   border: 1px solid rgba(183, 205, 221, 0.65);

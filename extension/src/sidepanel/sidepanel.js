@@ -34,6 +34,9 @@ const DEFAULTS = {
   subtitleFontSize: 28,
   subtitleBackgroundOpacity: 78,
   subtitleOverlayEnabled: true,
+  subtitlePreset: "box_outline",
+  subtitleLockCenter: true,
+  cinemaDimPercent: 0,
   subtitleDisplayMode: "translated"
 };
 const MODEL_SETTINGS_VERSION = 5;
@@ -143,6 +146,18 @@ const I18N = {
     subtitleStyle: "Kiểu chữ phụ đề",
     fontSize: "Cỡ chữ (px)",
     backgroundOpacity: "Độ mờ nền %",
+    subtitlePreset: "Kiểu phụ đề",
+    subtitlePresetOutline: "Chỉ viền chữ",
+    subtitlePresetBoxOutline: "Khung mờ tối (mặc định)",
+    subtitlePresetGlassBox: "Khung mờ kính mờ",
+    subtitlePresetCinema: "Dải tối điện ảnh",
+    subtitlePresetCinemaOutline: "Dải tối điện ảnh + viền chữ",
+    subtitlePresetLightBox: "Khung sáng",
+    subtitleLockCenter: "Khóa giữa",
+    cinemaDimPercent: "Chỉnh tối điện ảnh %",
+    resetCaptionPosition: "Đặt lại vị trí phụ đề",
+    captionPositionReset: "Đã đặt lại vị trí phụ đề.",
+    captionPositionResetFailed: "Không đặt lại được vị trí phụ đề: {error}",
     saveSettings: "Lưu cài đặt",
     noTab: "Không tìm thấy tab đang hoạt động.",
     oldJobMissing: "Tác vụ cũ không còn tồn tại. Vui lòng tạo tác vụ mới.",
@@ -447,6 +462,18 @@ const I18N = {
     subtitleStyle: "字幕样式",
     fontSize: "文字大小（像素）",
     backgroundOpacity: "背景透明度 %",
+    subtitlePreset: "字幕预设",
+    subtitlePresetOutline: "仅文字描边",
+    subtitlePresetBoxOutline: "半透明底框（默认）",
+    subtitlePresetGlassBox: "毛玻璃底框",
+    subtitlePresetCinema: "影院暗条",
+    subtitlePresetCinemaOutline: "影院暗条 + 描边",
+    subtitlePresetLightBox: "浅色底框",
+    subtitleLockCenter: "锁定居中",
+    cinemaDimPercent: "影院调暗 %",
+    resetCaptionPosition: "重置字幕位置",
+    captionPositionReset: "字幕位置已重置。",
+    captionPositionResetFailed: "字幕位置没有重置成功：{error}",
     saveSettings: "保存设置",
     noTab: "没有可用的当前标签页。",
     oldJobMissing: "旧任务已失效。请重新提交任务。",
@@ -751,6 +778,18 @@ const I18N = {
     subtitleStyle: "Subtitle Style",
     fontSize: "Font Size (px)",
     backgroundOpacity: "Background Opacity %",
+    subtitlePreset: "Subtitle Preset",
+    subtitlePresetOutline: "Text outline only",
+    subtitlePresetBoxOutline: "Translucent dark box (default)",
+    subtitlePresetGlassBox: "Frosted glass box",
+    subtitlePresetCinema: "Cinema dark bar",
+    subtitlePresetCinemaOutline: "Cinema dark bar + outline",
+    subtitlePresetLightBox: "Light box",
+    subtitleLockCenter: "Center lock",
+    cinemaDimPercent: "Cinema Dimmer %",
+    resetCaptionPosition: "Reset Subtitle Position",
+    captionPositionReset: "Subtitle position was reset.",
+    captionPositionResetFailed: "Failed to reset the subtitle position: {error}",
     saveSettings: "Save Settings",
     noTab: "No active tab is available.",
     oldJobMissing: "The previous task is no longer available. Start a new task.",
@@ -970,6 +1009,9 @@ const LEGACY_MODEL_SYNC_KEYS = [
 const SUBTITLE_SYNC_KEYS = [
   "subtitleFontSize",
   "subtitleOverlayEnabled",
+  "subtitlePreset",
+  "subtitleLockCenter",
+  "cinemaDimPercent",
   "subtitleDisplayMode",
   "subtitleBackgroundOpacity"
 ];
@@ -978,6 +1020,9 @@ const SUBTITLE_CACHE_STRICT_LEGACY_SCHEMA_VERSION = 3;
 const SUBTITLE_CACHE_LEGACY_SCHEMA_VERSION = 2;
 const SUBTITLE_USER_SCROLL_HOLD_MS = 8000;
 const normalizeTargetLanguageValue = FuguangSidepanelLanguage.normalizeTargetLanguageValue;
+const normalizeSubtitlePresetValue = typeof FuguangSubtitlePresets === "object" && FuguangSubtitlePresets
+  ? FuguangSubtitlePresets.normalizeSubtitlePreset
+  : value => value;
 const normalizeSourceLanguageValue = FuguangSidepanelLanguage.normalizeSourceLanguageValue;
 const DEFAULT_ASR_PROFILE_ID = FuguangSidepanelProfiles.DEFAULT_ASR_PROFILE_ID;
 const DEFAULT_LLM_PROFILE_ID = FuguangSidepanelProfiles.DEFAULT_LLM_PROFILE_ID;
@@ -1061,7 +1106,11 @@ const elements = {
   chunkMinutes: document.querySelector("#chunkMinutes"),
   funAsrLongFileHint: document.querySelector("#funAsrLongFileHint"),
   subtitleFontSize: document.querySelector("#subtitleFontSize"),
-  subtitleBackgroundOpacity: document.querySelector("#subtitleBackgroundOpacity")
+  subtitleBackgroundOpacity: document.querySelector("#subtitleBackgroundOpacity"),
+  subtitlePreset: document.querySelector("#subtitlePreset"),
+  subtitleLockCenter: document.querySelector("#subtitleLockCenter"),
+  cinemaDimPercent: document.querySelector("#cinemaDimPercent"),
+  resetCaptionPosition: document.querySelector("#resetCaptionPosition")
 };
 
 let activeTab = null;
@@ -1158,6 +1207,7 @@ elements.clearSubtitleCache.addEventListener("click", () => clearCurrentSubtitle
 elements.subtitleImportFile.addEventListener("change", () => importSubtitleFile());
 elements.toggleTaskDetails.addEventListener("click", () => toggleTaskDetails());
 elements.saveSettings.addEventListener("click", () => saveSettings());
+elements.resetCaptionPosition.addEventListener("click", () => resetCaptionPositionFromSidePanel());
 elements.sourceLanguage.addEventListener("change", () => saveSourceLanguageSetting());
 elements.subtitleList.addEventListener("mouseenter", () => {
   subtitleListPointerInside = true;
@@ -1538,6 +1588,12 @@ function applyStoredSettings(data) {
   elements.chunkMinutes.value = valueOrDefault(data.chunkMinutes, DEFAULTS.chunkMinutes);
   elements.subtitleFontSize.value = valueOrDefault(data.subtitleFontSize, DEFAULTS.subtitleFontSize);
   elements.subtitleBackgroundOpacity.value = valueOrDefault(data.subtitleBackgroundOpacity, DEFAULTS.subtitleBackgroundOpacity);
+  elements.subtitlePreset.value = normalizeSubtitlePresetValue(data.subtitlePreset);
+  elements.subtitleLockCenter.checked = data.subtitleLockCenter !== false;
+  elements.cinemaDimPercent.value = valueOrDefault(
+    data.cinemaDimPercent,
+    DEFAULTS.cinemaDimPercent
+  );
   subtitleOverlayEnabled = data.subtitleOverlayEnabled !== false;
   subtitleDisplayMode = normalizeSubtitleDisplayMode(data.subtitleDisplayMode || DEFAULTS.subtitleDisplayMode);
   renderSubtitleModeButton();
@@ -2006,6 +2062,17 @@ function deleteProfile(kind) {
   setSettingsMessage(t("profileDeleted"));
 }
 
+// Position reset relies on the overlay's storage.onChanged subscription: removing
+// captionPosition makes the in-page layer snap back to its default placement.
+async function resetCaptionPositionFromSidePanel() {
+  try {
+    await chrome.storage.sync.remove("captionPosition");
+    setSettingsMessage(t("captionPositionReset"));
+  } catch (error) {
+    setSettingsMessage(t("captionPositionResetFailed", { error: formatRuntimeError(error?.message || String(error)) }));
+  }
+}
+
 async function saveSettings() {
   const selectedAsrProfileId = elements.asrProfileId.value || DEFAULT_ASR_PROFILE_ID;
   const selectedLlmProfileId = elements.llmProfileId.value || DEFAULT_LLM_PROFILE_ID;
@@ -2052,6 +2119,9 @@ async function writeDisplaySettingsToSyncStorage() {
   await chrome.storage.sync.set({
     subtitleFontSize: clampSetting(elements.subtitleFontSize.value, 18, 48, DEFAULTS.subtitleFontSize),
     subtitleOverlayEnabled,
+    subtitlePreset: normalizeSubtitlePresetValue(elements.subtitlePreset.value),
+    subtitleLockCenter: elements.subtitleLockCenter.checked,
+    cinemaDimPercent: Math.round(clampSetting(elements.cinemaDimPercent.value, 0, 60, DEFAULTS.cinemaDimPercent)),
     subtitleDisplayMode,
     subtitleBackgroundOpacity: clampSetting(
       elements.subtitleBackgroundOpacity.value,
