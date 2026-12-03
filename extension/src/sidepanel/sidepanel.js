@@ -55,8 +55,8 @@ const DEFAULT_LOCALE = "vi";
 const LOCALES = new Set(["vi", "en", "zh"]);
 const I18N = {
   vi: {
-    appName: "Liusheng Vietsub",
-    documentTitle: "Liusheng Vietsub",
+    appName: "SubVN",
+    documentTitle: "SubVN",
     appTagline: "Tạo & dịch phụ đề video bằng ASR và LLM",
     currentTab: "Tab hiện tại",
     languageLabel: "Ngôn ngữ",
@@ -295,7 +295,7 @@ const I18N = {
     importNoContext: "File nhập thiếu thông tin trang/media để lưu cache.",
     importDone: "Đã nhập phụ đề {format} và lưu cho trang này.",
     importFailed: "Nhập thất bại: {error}",
-    fuguangJson: "Liusheng Vietsub JSON",
+    fuguangJson: "SubVN JSON",
     subtitleGeneric: "Phụ đề",
     noCacheLocation: "Không khớp được cache phụ đề cho trang này.",
     noSavedSubtitleCache: "Trang này chưa có cache phụ đề đã lưu.",
@@ -395,8 +395,8 @@ const I18N = {
     reasonFoldedSimilar: "Đã gộp {count} nguồn tương tự"
   },
   zh: {
-    appName: "流声字幕",
-    documentTitle: "流声字幕",
+    appName: "SubVN",
+    documentTitle: "SubVN",
     appTagline: "基于 ASR 与 LLM 的生肉视频字幕生成器",
     currentTab: "当前标签页",
     languageLabel: "语言",
@@ -457,7 +457,7 @@ const I18N = {
     taskDetails: "展开任务",
     collapseTask: "收起任务",
     subtitlePlaceholder: "字幕生成后会显示在这里。",
-    taskBoundaryNote: "* 受 DRM 或平台策略保护影响，Netflix、YouTube 等部分媒体可能无法在浏览器插件内完成音频识别。请将流声字幕用于支持的内容，或期待本地版本。",
+    taskBoundaryNote: "* 受 DRM 或平台策略保护影响，Netflix、YouTube 等部分媒体可能无法在浏览器插件内完成音频识别。请将SubVN用于支持的内容，或期待本地版本。",
     asrSettings: "语音识别",
     configHelpLink: "配置说明",
     translationModel: "翻译模型",
@@ -635,7 +635,7 @@ const I18N = {
     importNoContext: "导入文件缺少网页或媒体信息，无法保存到当前页面。",
     importDone: "已导入 {format} 字幕，并保存到当前页面。",
     importFailed: "导入失败：{error}",
-    fuguangJson: "流声字幕 JSON",
+    fuguangJson: "SubVN JSON",
     subtitleGeneric: "字幕",
     noCacheLocation: "当前页面没有可定位的字幕缓存。",
     noSavedSubtitleCache: "当前页面没有已保存的字幕缓存。",
@@ -735,8 +735,8 @@ const I18N = {
     reasonFoldedSimilar: "已折叠 {count} 条相似候选"
   },
   en: {
-    appName: "LiuSheng Subtitles",
-    documentTitle: "LiuSheng Subtitles",
+    appName: "SubVN",
+    documentTitle: "SubVN",
     appTagline: "Raw video subtitle generator powered by ASR and LLM",
     currentTab: "Current tab",
     languageLabel: "Language",
@@ -797,7 +797,7 @@ const I18N = {
     taskDetails: "Show Task",
     collapseTask: "Hide Task",
     subtitlePlaceholder: "Subtitles will appear here.",
-    taskBoundaryNote: "* DRM or platform policies may prevent audio recognition for some media, including Netflix and YouTube. Please use Liusheng Subtitles with supported content, or look forward to the local version.",
+    taskBoundaryNote: "* DRM or platform policies may prevent audio recognition for some media, including Netflix and YouTube. Please use SubVN with supported content, or look forward to the local version.",
     asrSettings: "Speech Recognition",
     configHelpLink: "Configuration Guide",
     translationModel: "Translation Model",
@@ -975,7 +975,7 @@ const I18N = {
     importNoContext: "The imported file does not contain page or media information for caching.",
     importDone: "Imported {format} subtitles and saved them for this page.",
     importFailed: "Import failed: {error}",
-    fuguangJson: "LiuSheng Subtitles JSON",
+    fuguangJson: "SubVN JSON",
     subtitleGeneric: "Subtitles",
     noCacheLocation: "No subtitle cache can be matched to this page.",
     noSavedSubtitleCache: "This page has no saved subtitle cache.",
@@ -4859,7 +4859,7 @@ async function exportCurrentSubtitle() {
 function buildSrtExportMetadata() {
   return {
     sourcePage: currentSrtSourcePageUrl(),
-    exportedBy: "流声字幕 https://blog.liu-qi.cn/tools"
+    exportedBy: "SubVN"
   };
 }
 

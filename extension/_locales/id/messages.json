@@ -1,10 +1,10 @@
 {
   "appName": {
-    "message": "Liusheng Subtitles - Buat dan terjemahkan subtitle video dengan ASR/LLM",
+    "message": "SubVN - Buat dan terjemahkan subtitle video dengan ASR/LLM",
     "description": "Judul Chrome Web Store dan nama ekstensi."
   },
   "appShortName": {
-    "message": "Liusheng Subtitles",
+    "message": "SubVN",
     "description": "Nama pendek yang dipakai di toolbar Chrome."
   },
   "appDescription": {
@@ -12,7 +12,7 @@
     "description": "Deskripsi pendek untuk Chrome Web Store dan halaman pengelolaan ekstensi."
   },
   "actionTitle": {
-    "message": "Liusheng Subtitles",
+    "message": "SubVN",
     "description": "Judul tooltip tombol ekstensi."
   }
 }

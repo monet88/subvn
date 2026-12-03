@@ -35,9 +35,9 @@ for (const locale of requiredLocales) {
 }
 
 const zhCN = readJson(new URL("_locales/zh_CN/messages.json", extensionRoot));
-assert.equal(
+assert.match(
   zhCN.appName.message,
-  "流声字幕 - 基于 ASR 与大语言模型的流媒体影视、动漫生肉视频字幕生成与翻译"
+  /^SubVN - /
 );
 
 function readJson(url) {

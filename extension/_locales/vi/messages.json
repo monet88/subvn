@@ -1,10 +1,10 @@
 {
   "appName": {
-    "message": "Liusheng Vietsub - Tạo & Dịch Phụ Đề Video AI (ASR + LLM)",
+    "message": "SubVN - Tạo & Dịch Phụ Đề Video AI (ASR + LLM)",
     "description": "Chrome Web Store title and extension name."
   },
   "appShortName": {
-    "message": "Liusheng Vietsub",
+    "message": "SubVN",
     "description": "Short name used in Chrome toolbar and compact surfaces."
   },
   "appDescription": {
@@ -12,7 +12,7 @@
     "description": "Short description shown in Chrome Web Store and extension management."
   },
   "actionTitle": {
-    "message": "Liusheng Vietsub",
+    "message": "SubVN",
     "description": "Extension action tooltip title."
   }
 }

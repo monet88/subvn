@@ -1,10 +1,10 @@
 {
   "appName": {
-    "message": "Liusheng Subtitles - ASR/LLM 기반 스트리밍 영상 자막 생성·번역",
+    "message": "SubVN - ASR/LLM 기반 스트리밍 영상 자막 생성·번역",
     "description": "Chrome 웹 스토어 제목과 확장 프로그램 이름."
   },
   "appShortName": {
-    "message": "Liusheng Subtitles",
+    "message": "SubVN",
     "description": "Chrome 툴바와 간단한 표시 영역에서 쓰는 짧은 이름."
   },
   "appDescription": {
@@ -12,7 +12,7 @@
     "description": "Chrome 웹 스토어와 확장 프로그램 관리 화면에 표시되는 짧은 설명."
   },
   "actionTitle": {
-    "message": "Liusheng Subtitles",
+    "message": "SubVN",
     "description": "확장 프로그램 버튼 툴팁 제목."
   }
 }

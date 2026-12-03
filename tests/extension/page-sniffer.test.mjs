@@ -111,7 +111,8 @@ const source = fs.readFileSync(new URL("../../extension/src/content/page-sniffer
 {
   // The soft-caption scan reads platform captions, merges rolling cues, and never
   // re-reads the extension's own injected track.
-  const ownTrack = { label: "Liusheng Vietsub", mode: "showing", cues: [{ startTime: 0, endTime: 5, text: "own output" }] };
+  const ownTrack = { label: "SubVN", mode: "showing", cues: [{ startTime: 0, endTime: 5, text: "own output" }] };
+  const legacyOwnTrack = { label: "流声字幕", mode: "showing", cues: [{ startTime: 20, endTime: 25, text: "legacy own output" }] };
   const platformTrack = {
     label: "CC",
     mode: "showing",
@@ -125,7 +126,7 @@ const source = fs.readFileSync(new URL("../../extension/src/content/page-sniffer
     locationHref: "https://www.bilibili.com/video/BV1SoftCaption",
     mediaElements: [{
       tagName: "VIDEO",
-      textTracks: [ownTrack, platformTrack]
+      textTracks: [ownTrack, legacyOwnTrack, platformTrack]
     }],
     windowOverrides: {
       __INITIAL_STATE__: {
@@ -153,6 +154,11 @@ const source = fs.readFileSync(new URL("../../extension/src/content/page-sniffer
     html5Payload.cues.some(cue => cue.text === "own output"),
     false,
     "the probe must ignore the extension's own injected track"
+  );
+  assert.equal(
+    html5Payload.cues.some(cue => cue.text === "legacy own output"),
+    false,
+    "the probe must also ignore tracks carrying the legacy own-track label"
   );
 }
 

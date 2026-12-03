@@ -18,7 +18,7 @@ import vm from "node:vm";
   assert.ok(html.includes('aria-selected="true"'));
   assert.ok(html.includes('role="status"'));
   assert.match(html, /id="subtitleNotice"[^>]*role="status"[^>]*aria-live="polite"/);
-  assert.ok(html.includes('href="https://blog.liu-qi.cn/tools"'));
+  assert.ok(html.includes('href="https://github.com/Liu-Bot24/liusheng-subtitles"'));
   assert.ok(html.includes('target="_blank"'));
   assert.ok(html.includes('rel="noopener noreferrer"'));
   assert.ok(css.includes("focus-visible"), "keyboard focus state missing");
@@ -1067,7 +1067,7 @@ assert.deepEqual(JSON.parse(JSON.stringify(exportSubtitleState)), {
     text: [
       "NOTE",
       "Source page: https://example.test/watch?v=source-page",
-      "Exported by: 流声字幕 https://blog.liu-qi.cn/tools",
+      "Exported by: SubVN",
       "",
       "1",
       "00:00:00,000 --> 00:00:01,500",

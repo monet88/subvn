@@ -6,7 +6,7 @@ const I18N = {
   vi: {
     backSettings: "← Quay lại Cài đặt",
     asrTitle: "Hướng dẫn cấu hình ASR",
-    asrDocumentTitle: "Hướng dẫn cấu hình ASR - Liusheng Vietsub",
+    asrDocumentTitle: "Hướng dẫn cấu hình ASR - SubVN",
     asrLead: "API nhận dạng giọng nói (ASR) dùng để chuyển âm thanh video thành phụ đề gốc. Sau khi cấu hình xong, quay lại tab \"Tác vụ & Phụ đề\", chọn ngôn ngữ âm thanh gốc và bắt đầu.",
     onlineApi: "API trực tuyến",
     asrOnlineIntro: "Tiện ích có sẵn các mẫu cấu hình ASR dưới đây. Chọn mẫu tương ứng và dán API Key để dùng ngay. Bạn cũng có thể thêm cấu hình chuẩn Whisper với API Base URL, tên model và API Key.",
@@ -72,7 +72,7 @@ const I18N = {
     copied: "Đã sao chép",
 
     llmTitle: "Hướng dẫn cấu hình mô hình dịch",
-    llmDocumentTitle: "Hướng dẫn cấu hình mô hình dịch - Liusheng Vietsub",
+    llmDocumentTitle: "Hướng dẫn cấu hình mô hình dịch - SubVN",
     llmLead: "API mô hình dịch dùng để dịch phụ đề gốc sang ngôn ngữ đích. Sau khi cấu hình xong, quay lại \"Tác vụ & Phụ đề\" để bắt đầu hoặc dịch lại phụ đề đã có.",
     llmTemplatesTitle: "Mẫu có sẵn",
     llmTemplateIntro: "Tiện ích có sẵn cấu hình cho SiliconFlow, Alibaba Cloud Bailian, Volcengine và OpenRouter. Chọn mẫu tương ứng và dán API Key để dùng ngay; model mặc định đã được điền sẵn, hoặc bạn có thể nhập ID model khác được nền tảng hỗ trợ.",
@@ -119,7 +119,7 @@ const I18N = {
   zh: {
     backSettings: "← 返回设置",
     asrTitle: "语音识别 API 指南",
-    asrDocumentTitle: "语音识别 API 指南 - 流声字幕",
+    asrDocumentTitle: "语音识别 API 指南 - SubVN",
     asrLead: "语音识别 API 用来把视频声音转成原文字幕。设置完成后，回到“任务与字幕”页选择原音频语言并开始抽取。",
     onlineApi: "在线 API",
     asrOnlineIntro: "插件内置以下平台 ASR 配置档案，选择对应档案模板填入 API Key 即可直接使用。也可自行添加 Whisper 兼容接口档案，需要填写接口地址、模型名称和 API Key。",
@@ -185,7 +185,7 @@ const I18N = {
     copied: "已复制",
 
     llmTitle: "翻译模型配置说明",
-    llmDocumentTitle: "翻译模型配置说明 - 流声字幕",
+    llmDocumentTitle: "翻译模型配置说明 - SubVN",
     llmLead: "翻译模型 API 用来把原文字幕翻译成目标语言。设置完成后，回到“任务与字幕”页开始抽取，或对已有原文重新翻译。",
     llmTemplatesTitle: "内置模板",
     llmTemplateIntro: "插件内置硅基流动、阿里云百炼、火山引擎和 OpenRouter 档案。选择对应模板并填入 API Key 即可使用；默认模型已填好，也可以在“模型名称”中选择或输入平台支持的模型 ID。",
@@ -232,7 +232,7 @@ const I18N = {
   en: {
     backSettings: "← Back to Settings",
     asrTitle: "Speech Recognition API Guide",
-    asrDocumentTitle: "Speech Recognition API Guide - LiuSheng Subtitles",
+    asrDocumentTitle: "Speech Recognition API Guide - SubVN",
     asrLead: "Speech recognition turns video audio into source subtitles. After setup, return to Tasks & Subtitles, choose the source language, and start extraction.",
     onlineApi: "Online API",
     asrOnlineIntro: "The extension includes these ASR profiles. Pick a template and fill in the API key to use it. You can also add a Whisper-compatible profile with a base URL, model name, and API key.",
@@ -298,7 +298,7 @@ const I18N = {
     copied: "Copied",
 
     llmTitle: "Translation Model Setup",
-    llmDocumentTitle: "Translation Model Setup - LiuSheng Subtitles",
+    llmDocumentTitle: "Translation Model Setup - SubVN",
     llmLead: "The translation model API translates source subtitles into the target language. After setup, return to Tasks & Subtitles to start extraction or retranslate existing source text.",
     llmTemplatesTitle: "Built-in Templates",
     llmTemplateIntro: "The extension includes profiles for SiliconFlow, Alibaba Cloud Bailian, Volcengine, and OpenRouter. Pick a template and fill in the API key to use it. A default model is already filled in, and you can choose or type any supported model ID in Model.",

@@ -3636,7 +3636,7 @@ async function attachBrowserJobVttIfReady(record, job = record?.job) {
   const response = await sendBrowserJobVttToBoundMedia(record, {
     type: MESSAGE.ATTACH_VTT,
     vtt: attachment.vtt,
-    label: "流声字幕",
+    label: "SubVN",
     signature,
     origin: "job-automatic",
     jobId,
@@ -8473,7 +8473,7 @@ async function attachVttText(tabId, vtt, options = {}) {
     const response = await sendMessageToMediaFrame(tabId, {
       type: MESSAGE.ATTACH_VTT,
       vtt,
-      label: "流声字幕",
+      label: "SubVN",
       signature,
       origin,
       jobId,

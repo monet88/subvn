@@ -135,7 +135,7 @@
       }
       const attachResult = attachVtt(
         message.vtt,
-        message.label || "Liusheng Vietsub",
+        message.label || "SubVN",
         message.signature || "",
         preloadGeneration,
         {
@@ -1055,7 +1055,7 @@
   }
 
   function updateVttControllerMetadata(controller, label, signature, preloadGeneration, metadata = {}) {
-    controller.label = String(label || "Liusheng Vietsub");
+    controller.label = String(label || "SubVN");
     controller.signature = String(signature || "");
     controller.preloadGeneration = normalizePreloadGeneration(preloadGeneration);
     controller.origin = normalizeSubtitleAttachmentOrigin(metadata.origin, preloadGeneration);
@@ -1319,7 +1319,7 @@
     if (controller.nativeTrackMedia !== media || !controller.nativeTrack) {
       disableNativeSubtitleTrack(controller);
       try {
-        controller.nativeTrack = nativeTracksByMedia.get(media) || media.addTextTrack("subtitles", controller.label || "Liusheng Vietsub", "");
+        controller.nativeTrack = nativeTracksByMedia.get(media) || media.addTextTrack("subtitles", controller.label || "SubVN", "");
         controller.nativeTrackMedia = media;
         nativeTracksByMedia.set(media, controller.nativeTrack);
       } catch {

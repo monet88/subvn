@@ -78,7 +78,7 @@ const {
 }
 
 {
-  assert.equal(isOwnInjectedTrack({ label: "Liusheng Vietsub" }), true);
+  assert.equal(isOwnInjectedTrack({ label: "SubVN" }), true);
   assert.equal(isOwnInjectedTrack({ label: "流声字幕" }), true);
   assert.equal(isOwnInjectedTrack({ label: " English CC " }), false);
   assert.equal(isOwnInjectedTrack({ label: "" }), false);
@@ -153,7 +153,7 @@ const {
         { startTime: 2.5, endTime: 4, text: "second" }
       ]
     },
-    { label: "Liusheng Vietsub", cues: [{ startTime: 9, endTime: 10, text: "own output" }] },
+    { label: "SubVN", cues: [{ startTime: 9, endTime: 10, text: "own output" }] },
     { label: "流声字幕", cues: [{ startTime: 11, endTime: 12, text: "own output too" }] },
     { label: " Throws", cues: null }
   ]);

@@ -347,7 +347,7 @@
 
   function buildPipDocument(pipWindow, s) {
     const doc = pipWindow.document;
-    doc.title = "Liusheng Vietsub — PiP Stage";
+    doc.title = "SubVN — PiP Stage";
     const style = doc.createElement("style");
     style.textContent = `
       html, body { background: #000; height: 100%; margin: 0; }

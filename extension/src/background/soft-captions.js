@@ -1,7 +1,7 @@
 // Pure soft-caption (platform caption) parsing and partitioning helpers.
 // Chrome-free so both the service worker and Node tests can import it directly.
 export const FuguangSoftCaptions = (() => {
-  const OWN_TRACK_LABELS = new Set(["Liusheng Vietsub", "流声字幕"]);
+  const OWN_TRACK_LABELS = new Set(["SubVN", "流声字幕"]);
   const PLATFORM_PRIORITY = new Map([["bilibili", 0], ["youtube", 1], ["html5", 2]]);
   const CJK_CHAR = /[぀-ヿ㐀-䶿一-鿿豈-﫿]/;
   const ROLLING_MERGE_GAP_SECONDS = 0.05;
