@@ -859,7 +859,7 @@ async function activatePage(tabId) {
   if (!tabId) {
     throw new Error("没有可用的当前标签页。");
   }
-  await injectPageScript(tabId, ["src/content/subtitle-overlay.js"], { allFrames: true });
+  await injectPageScript(tabId, ["src/content/subtitle-preset-resolver.js", "src/content/cinema-dimmer.js", "src/content/subtitle-overlay.js"], { allFrames: true });
   await injectPageScript(tabId, ["src/content/media-bridge.js"], { allFrames: true });
   // Site API probes in the sniffer use the user's site session, so they only start once the user opens the
   // extension on this page. The flag is consumed by the sniffer injection that follows.
@@ -9074,7 +9074,7 @@ async function ensureSubtitleOverlay(tabId) {
     state.subtitleOverlayInjectedAt = now;
     return;
   }
-  await injectPageScript(tabId, ["src/content/subtitle-overlay.js"], { allFrames: true }).catch(() => {});
+  await injectPageScript(tabId, ["src/content/subtitle-preset-resolver.js", "src/content/cinema-dimmer.js", "src/content/subtitle-overlay.js"], { allFrames: true }).catch(() => {});
   state.subtitleOverlayInjectedAt = now;
 }
 
