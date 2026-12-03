@@ -37,6 +37,7 @@ const hlsParser = loadModule(
 );
 const dashParser = loadModule("../../extension/src/shared/dash-manifest-parser.js", "FuguangDashManifestParser");
 loadModule("../../extension/src/background/site-adapters/bilibili-media-adapter.js", "FuguangBilibiliMediaAdapter");
+loadModule("../../extension/src/background/site-adapters/short-video-media-adapter.js", "FuguangShortVideoMediaAdapter");
 loadModule("../../extension/src/background/site-adapters/x-twitter-media-adapter.js", "FuguangXTwitterMediaAdapter");
 loadModule("../../extension/src/background/site-adapters/youtube-media-adapter.js", "FuguangYoutubeMediaAdapter");
 const resolvers = loadModule(
@@ -47,6 +48,7 @@ const resolvers = loadModule(
     'import { FuguangHlsManifestParser } from "./hls-manifest-parser.js";',
     'import { FuguangDashManifestParser } from "./dash-manifest-parser.js";',
     'import { FuguangBilibiliMediaAdapter } from "./site-adapters/bilibili-media-adapter.js";',
+    'import { FuguangShortVideoMediaAdapter } from "./site-adapters/short-video-media-adapter.js";',
     'import { FuguangXTwitterMediaAdapter } from "./site-adapters/x-twitter-media-adapter.js";',
     'import { FuguangYoutubeMediaAdapter } from "./site-adapters/youtube-media-adapter.js";'
   ]

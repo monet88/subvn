@@ -2,6 +2,7 @@ import { FuguangMediaAssetModel } from "./media-asset-model.js";
 import { FuguangHlsManifestParser } from "./hls-manifest-parser.js";
 import { FuguangDashManifestParser } from "./dash-manifest-parser.js";
 import { FuguangBilibiliMediaAdapter } from "./site-adapters/bilibili-media-adapter.js";
+import { FuguangShortVideoMediaAdapter } from "./site-adapters/short-video-media-adapter.js";
 import { FuguangXTwitterMediaAdapter } from "./site-adapters/x-twitter-media-adapter.js";
 import { FuguangYoutubeMediaAdapter } from "./site-adapters/youtube-media-adapter.js";
 
@@ -13,6 +14,11 @@ export const FuguangMediaSourceResolvers = (() => {
     const bilibiliPlan = FuguangBilibiliMediaAdapter.resolveAudioPlan(candidates, input, FuguangMediaAssetModel);
     if (bilibiliPlan) {
       return bilibiliPlan;
+    }
+
+    const shortVideoPlan = FuguangShortVideoMediaAdapter.resolveAudioPlan(candidates, input, FuguangMediaAssetModel);
+    if (shortVideoPlan) {
+      return shortVideoPlan;
     }
 
     const dashPlan = resolveDashAudioPlan(candidates, { ...input, manifestTextByUrl });

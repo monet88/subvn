@@ -8,6 +8,7 @@ import { FuguangBrowserFunAsrProvider } from "./browser-funasr-provider.js";
 import { FuguangBrowserTranslationPipeline } from "./browser-translation-pipeline.js";
 import { FuguangJobStore } from "./job-store.js";
 import { FuguangMediaHeaderRules } from "./media-header-rules.js";
+import { FuguangShortVideoMediaAdapter } from "./site-adapters/short-video-media-adapter.js";
 import { FuguangJobContract } from "../shared/job-contract.js";
 import { FuguangTaskRuntimeProtocol } from "../shared/task-runtime-protocol.js";
 
@@ -163,6 +164,12 @@ var reconcileMediaHeaderLeases = FuguangMediaHeaderRules.reconcileMediaHeaderLea
 var updateMediaHeaderLeaseDomains = FuguangMediaHeaderRules.updateMediaHeaderLeaseDomains;
 var updateMediaRequestHeaderRuleDomains = FuguangMediaHeaderRules.updateMediaRequestHeaderRuleDomains;
 var buildMediaHeaderRules = FuguangMediaHeaderRules.buildMediaHeaderRules;
+var isShortVideoCandidate = FuguangShortVideoMediaAdapter.isShortVideoCandidate;
+var shouldRetryShortVideoAfterExpiry = FuguangShortVideoMediaAdapter.shouldRetryShortVideoAfterExpiry;
+var shortVideoItemIdsForCandidate = FuguangShortVideoMediaAdapter.shortVideoItemIdsForCandidate;
+const SHORT_VIDEO_EXPIRED_RETRY_MESSAGE = "URL video đã hết hạn — đang lấy nguồn mới…";
+const SHORT_VIDEO_RETRY_POLL_INTERVAL_MS = 800;
+const SHORT_VIDEO_RETRY_POLL_ATTEMPTS = 3;
 
 const MESSAGE = {
   GET_STATUS: "FUGUANG_GET_STATUS",
@@ -1023,12 +1030,62 @@ function failBrowserPreloadJob(record, error) {
   if (!isCurrentBrowserPreloadRecord(record) || isBrowserJobCancelled(record)) {
     return;
   }
+  // Expired signed feed URLs (HTTP 403/410) get exactly one fresh re-query; the flag
+  // makes sure the retry itself can never loop back into another one.
+  const retrying = !record.shortVideoRetried && shouldRetryShortVideoAfterExpiry(error, record.candidate);
+  if (retrying) {
+    record.shortVideoRetried = true;
+  }
   record.job.status = "failed";
   record.job.stage = "failed";
-  record.job.error = error.message || String(error);
+  record.job.error = retrying ? SHORT_VIDEO_EXPIRED_RETRY_MESSAGE : (error.message || String(error));
   record.job.extract.elapsedSeconds = elapsedSeconds(record.startedAt);
   releaseLocalBrowserExecutionLease(record).catch(() => {});
   publishBrowserPreloadJob(record);
+  if (retrying) {
+    maybeRetryShortVideoAfterExpiry(record, error).catch(() => {});
+  }
+}
+
+async function maybeRetryShortVideoAfterExpiry(record, error) {
+  const tabId = record?.tabId;
+  if (!tabId || !isCurrentBrowserPreloadRecord(record) || isBrowserJobCancelled(record)) {
+    return;
+  }
+  const staleIds = shortVideoItemIdsForCandidate(record.candidate);
+  if (!staleIds.length) {
+    return;
+  }
+  const state = getState(tabId);
+  state.candidates = [];
+  state.candidateFingerprints = new Set();
+  state.lastPreloadCandidate = null;
+  await injectPageScript(tabId, ["src/content/page-sniffer.js"], { allFrames: true, world: "MAIN" }).catch(() => null);
+  try {
+    for (let attempt = 0; attempt < SHORT_VIDEO_RETRY_POLL_ATTEMPTS; attempt += 1) {
+      await waitShortVideoRetryPoll();
+      if (!isCurrentBrowserPreloadRecord(record) || isBrowserJobCancelled(record)) {
+        return;
+      }
+      const fresh = getDisplayCandidates(tabId).find(candidate =>
+        shortVideoItemIdsForCandidate(candidate).some(id => staleIds.includes(id)));
+      if (fresh) {
+        // The failed run still holds the submit lock; the retry owns the tab now.
+        state.preloadStartLockUntil = 0;
+        await startPreload(tabId, fresh);
+        return;
+      }
+    }
+  } catch {
+    // Fall through and surface the original expiry error.
+  }
+  // No fresh source appeared: restore the real failure instead of the re-query status.
+  record.job.error = error?.message || String(error);
+  publishBrowserPreloadJob(record);
+}
+
+function waitShortVideoRetryPoll() {
+  return new Promise(resolve => setTimeout(resolve, SHORT_VIDEO_RETRY_POLL_INTERVAL_MS));
 }
 
 function resolveAudioSourceExecutionCandidate(candidate = {}) {
@@ -3433,7 +3490,7 @@ function normalizeBrowserPageIdentity(rawUrl) {
 }
 
 function normalizeBilibiliBrowserPageIdentity(url) {
-  if (!/(^|\.)bilibili\.com$/i.test(url.hostname)) {
+  if (!/(^|\.)bilibili\.(?:com|tv)$/i.test(url.hostname)) {
     return;
   }
   const match = url.pathname.match(/^\/video\/([A-Za-z0-9_-]+)\/?$/);
