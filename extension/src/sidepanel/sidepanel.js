@@ -52,7 +52,7 @@ const DEFAULTS = {
 const MODEL_SETTINGS_VERSION = 5;
 const UI_LOCALE_STORAGE_KEY = "fuguangUiLocale";
 const DEFAULT_LOCALE = "vi";
-const LOCALES = new Set(["vi", "en", "zh"]);
+const LOCALES = new Set(["vi", "en"]);
 const I18N = {
   vi: {
     appName: "SubVN",
@@ -288,6 +288,10 @@ const I18N = {
     partialTranslationPreview: "Một phần đã dịch xong; các câu còn lại tạm hiện lời gốc.",
     partialTranslationReady: "Đã dịch xong phần {done}/{total}. Bạn có thể xem trước trong lúc phần còn lại tiếp tục chạy nền.",
     noPlayer: "Không tìm thấy trình phát video hỗ trợ phụ đề trên trang này.",
+    batchCount: "Nhóm {done}/{total}",
+    noSpeechSkipped: "Bỏ qua {count} đoạn không giọng nói",
+    subtitleListShow: "Hiện phụ đề ({count})",
+    subtitleListHide: "Ẩn phụ đề ({count})",
     noExportSubtitle: "Chưa có phụ đề để xuất.",
     noExportRealTranslation: "Chưa có phụ đề ở chế độ này để xuất.",
     srtExported: "Đã xuất file SRT.",
@@ -310,28 +314,6 @@ const I18N = {
     settingsSaved: "Đã lưu cài đặt. Tác vụ mới sẽ dùng cấu hình này.",
     settingsSaveFailed: "Lưu cài đặt thất bại: {error}",
     settingsDisplaySaveFailed: "Đã lưu cấu hình model, nhưng cài đặt hiển thị phụ đề lưu thất bại: {error}",
-    allowedSites: "Trang được phép",
-    allowedSitesHint: "Chỉ những trang trong danh sách này mới được tiện ích gắn phụ đề và đọc nguồn media.",
-    allowedSite_bilibili: "Bilibili",
-    allowedSite_douyin: "Douyin",
-    allowedSite_youtube: "YouTube",
-    allowedSite_tiktok: "TikTok",
-    allowedSite_xiaohongshu: "Xiaohongshu / RedNote",
-    "allowedSite_x-twitter": "X (Twitter)",
-    customSitePlaceholder: "Nhập domain hoặc dán URL video",
-    addCustomSite: "Thêm trang",
-    enableCurrentSite: "Bật cho trang này",
-    removeCustomSite: "Xóa",
-    customSiteAdded: "Đã thêm trang vào danh sách được phép.",
-    customSiteRemoved: "Đã xóa trang khỏi danh sách được phép.",
-    customSiteEmpty: "Hãy nhập một domain hoặc dán liên kết video.",
-    customSiteInvalid: "Liên kết không hợp lệ. Chỉ nhận website http(s).",
-    customSiteDuplicate: "Trang này đã có trong danh sách được phép.",
-    customSiteMatchedBuiltin: "Đây là trang có sẵn: {site}. Đã bật nó thay vì thêm trùng.",
-    currentSiteEnabled: "Đã bật tiện ích cho trang hiện tại.",
-    allowedSitesActionFailed: "Thao tác danh sách trang thất bại: {error}",
-    allowedSiteDuplicateHint: "Trùng với nội dung đang nhập phía trên",
-    noActivatableSiteTab: "Trang hiện tại không phải website, không thể bật tiện ích cho trang này.",
     profileAdded: "Đã thêm cấu hình. Chỉnh sửa xong hãy bấm Lưu.",
     profileDeleted: "Đã xóa cấu hình hiện tại. Bấm Lưu để cập nhật.",
     unnamedProfile: "Cấu hình chưa đặt tên",
@@ -393,346 +375,6 @@ const I18N = {
     reasonFoldedAudio: "Đã gộp {count} nguồn tương tự, tự chọn luồng âm thanh cho ASR",
     reasonFoldedManifest: "Đã gộp {count} bản độ phân giải, chọn luồng nhẹ hơn cho ASR",
     reasonFoldedSimilar: "Đã gộp {count} nguồn tương tự"
-  },
-  zh: {
-    appName: "SubVN",
-    documentTitle: "SubVN",
-    appTagline: "基于 ASR 与 LLM 的生肉视频字幕生成器",
-    currentTab: "当前标签页",
-    languageLabel: "语言",
-    tabsLabel: "页面切换",
-    statusIdle: "待机",
-    tabTask: "任务与字幕",
-    tabSettings: "设置",
-    mediaSources: "媒体源",
-    refreshSources: "刷新源",
-    readingSources: "正在读取当前页面媒体源。",
-    taskTitle: "预加载任务",
-    sourceLanguage: "原音频语言",
-    sourceAuto: "自动识别",
-    langChinese: "中文",
-    langEnglish: "英语",
-    langJapanese: "日语",
-    langKorean: "韩语",
-    langFrench: "法语",
-    langGerman: "德语",
-    langRussian: "俄语",
-    langSpanish: "西班牙语",
-    langPortuguese: "葡萄牙语",
-    langItalian: "意大利语",
-    targetVietnamese: "越南语",
-    targetChinese: "中文",
-    targetEnglish: "英文",
-    start: "开始",
-    startExtract: "开始抽取",
-    restartExtract: "重新抽取",
-    retryFailed: "重试失败",
-    retryFailedCount: "重试失败 {count}",
-    retryFailedSegmentsCount: "重试失败识别分段 {count}",
-    retry: "重试",
-    continueTask: "继续",
-    retranslate: "重翻译字幕",
-    retranslateShort: "重翻译",
-    rerunAsr: "重新 ASR",
-    stop: "停止",
-    clearAudio: "清音频缓存",
-    refresh: "刷新",
-    fullSubtitles: "完整字幕",
-    overlayOn: "浮层开",
-    overlayOff: "浮层关",
-    subtitleModeTranslated: "译文",
-    subtitleModeSource: "原文",
-    subtitleModeBilingual: "双语",
-    editSubtitles: "编辑",
-    doneEditingSubtitles: "退出",
-    editSubtitleText: "编辑译文",
-    editSubtitleTime: "校正时间",
-    deleteSubtitleCue: "删除本条",
-    subtitleEditSaved: "字幕已自动保存。",
-    subtitleCueDeleted: "已删除该字幕段。",
-    subtitleInvalidTime: "时间格式不正确，或结束时间早于开始时间。",
-    exportSrt: "导出SRT",
-    importSubtitle: "导入",
-    clearSubtitleCache: "清字幕缓存",
-    taskDetails: "展开任务",
-    collapseTask: "收起任务",
-    subtitlePlaceholder: "字幕生成后会显示在这里。",
-    taskBoundaryNote: "* 受 DRM 或平台策略保护影响，Netflix、YouTube 等部分媒体可能无法在浏览器插件内完成音频识别。请将SubVN用于支持的内容，或期待本地版本。",
-    asrSettings: "语音识别",
-    configHelpLink: "配置说明",
-    translationModel: "翻译模型",
-    editingProfile: "正在编辑",
-    addProfile: "新增档案",
-    deleteProfile: "删除档案",
-    profileName: "档案名称",
-    apiBaseUrl: "接口地址",
-    modelName: "模型名称",
-    vadFilter: "VAD 过滤",
-    auto: "自动",
-    forceOn: "强制开启（自建）",
-    off: "关闭",
-    unsupported: "不支持",
-    apiKey: "API 密钥",
-    getApiKeyLink: "获取 API 密钥",
-    modelNamePlaceholder: "输入或选择模型 ID",
-    modelListLoading: "正在获取模型列表...",
-    modelListLoaded: "已获取 {count} 个模型，可直接输入或从建议中选择。",
-    modelListNeedsKey: "该平台需要先填写 API Key 才能获取模型列表。",
-    modelListUnavailable: "该档案不支持自动获取模型列表，请手动填写模型名称。",
-    modelListFetchFailed: "模型列表获取失败：{error}",
-    apiFormat: "接口类型",
-    openaiFormat: "OpenAI 兼容格式",
-    anthropicFormat: "Anthropic 兼容格式",
-    whisperCompatibleAsr: "Whisper 兼容接口",
-    funAsrCompatibleAsr: "Fun-ASR 接口",
-    targetLanguage: "目标语言",
-    webFfmpegPerformance: "Web FFmpeg 性能",
-    webFfmpegPerformanceAuto: "自动",
-    webFfmpegPerformanceStable: "稳定优先",
-    webFfmpegPerformanceFast: "速度优先",
-    translationWorkers: "翻译并发",
-    chunkMinutes: "字幕分组时长（分钟）",
-    funAsrLongFileHint: "Fun-ASR 使用长文件链路：系统会按 2 小时以内粗切，完成后进入字幕翻译。",
-    subtitleStyle: "字幕样式",
-    fontSize: "文字大小（像素）",
-    backgroundOpacity: "背景透明度 %",
-    subtitlePreset: "字幕预设",
-    subtitlePresetOutline: "仅文字描边",
-    subtitlePresetBoxOutline: "半透明底框（默认）",
-    subtitlePresetGlassBox: "毛玻璃底框",
-    subtitlePresetCinema: "影院暗条",
-    subtitlePresetCinemaOutline: "影院暗条 + 描边",
-    subtitlePresetLightBox: "浅色底框",
-    subtitleLockCenter: "锁定居中",
-    cinemaDimPercent: "影院调暗 %",
-    resetCaptionPosition: "重置字幕位置",
-    captionPositionReset: "字幕位置已重置。",
-    captionPositionResetFailed: "字幕位置没有重置成功：{error}",
-    saveSettings: "保存设置",
-    noTab: "没有可用的当前标签页。",
-    oldJobMissing: "旧任务已失效。请重新提交任务。",
-    noTrackedJob: "还没有正在跟踪的任务。",
-    noTrackedPreloadJob: "还没有正在跟踪的预加载任务。",
-    backendNoJob: "后台没有返回任务详情。请刷新或重新提交任务。",
-    tabChangedReading: "当前标签页已变化，正在读取新的媒体源。",
-    tabChangedCancel: "当前标签页已经变化，已取消提交。请确认媒体源后再开始。",
-    tabChangedIgnore: "当前标签页已经变化，已忽略刚才返回的旧任务。",
-    noCandidates: "还没有发现可抽取的媒体源。请确认页面里有视频，或播放/刷新页面后再试。",
-    sourcesEmpty: "还没有发现可抽取的媒体源。",
-    sourcesRefreshed: "已刷新 {count} 个媒体源。",
-    sourcesSummary: "{count} 个来源，已选择第 {index} 个{hidden}。",
-    sourcesHidden: "，另外 {count} 个已折叠在列表外",
-    unnamedMedia: "未命名媒体",
-    localMediaPermissionPrompt: "请选择当前正在播放的本地文件：{name}",
-    localMediaPermissionReady: "已授权本地文件：{name}",
-    submittingSource: "正在提交当前页面的媒体源...",
-    probingSoftCaptions: "正在探测平台自带字幕（最多约 2.5 秒）...",
-    taskSubmitted: "任务已提交。",
-    waitingNewSubtitles: "正在等待新任务的字幕。",
-    startFailedNoJob: "后台没有创建任务，请重新加载扩展后重试。",
-    statusCompletedWarnings: "完成，有警告",
-    statusCompleted: "字幕已完成",
-    statusFailed: "任务失败",
-    statusInterrupted: "任务已中断，可继续处理",
-    statusCancelled: "任务已停止",
-    statusRemoteCancellationPending: "本地已停止，远端取消待确认",
-    statusRunning: "处理中",
-    jobExtractingTranslating: "正在边抽边译",
-    jobAsrTranslation: "正在生成字幕",
-    jobRetryFailed: "正在重试失败分段",
-    jobPreloading: "正在预加载音频",
-    stageQueued: "排队中",
-    stageExtracting: "抽取",
-    stageExtractingTranslating: "边抽边译",
-    stageAsr: "语音识别",
-    stageAsrTranslation: "字幕生成",
-    stageRetryFailed: "重试失败",
-    stageRetryTranslation: "重翻译",
-    stageTranslating: "翻译",
-    stageTranslated: "完成",
-    stageCompleted: "完成",
-    stageCancelled: "已停止",
-    stageFailed: "失败",
-    stageInterrupted: "后台重启中断",
-    stageProcessing: "处理中",
-    chunkQueued: "待识别",
-    chunkAsr: "识别",
-    chunkAsrDone: "待翻译",
-    chunkTranslation: "翻译",
-    chunkCompleted: "完成",
-    chunkPartial: "部分完成",
-    chunkFailed: "失败",
-    chunkStopped: "停止",
-    metricExtract: "抽取",
-    metricAsrTranslation: "字幕进度",
-    metricCurrentStep: "当前步骤",
-    metricChunkMinutes: "字幕分组时长",
-    metricLongFileChunk: "长文件分段",
-    metricReady: "已可用",
-    metricDoneChunks: "分组完成",
-    metricTranslating: "翻译中",
-    metricTranslationWorkers: "翻译并发",
-    metricFailed: "失败",
-    metricElapsed: "耗时",
-    audioExtract: "音频抽取",
-    asrTranslation: "字幕进度",
-    minutes: "{count} 分钟",
-    maxHours: "最长 {count} 小时",
-    maxMinutes: "最长 {count} 分钟",
-    taskSubtitle: "任务 {id} · {source}",
-    noSpeech: "无语音",
-    sourceSegments: "原文 {count}",
-    translatedSegments: "译文 {count}",
-    asrFailures: "{count} 个音频分段识别失败",
-    attemptCount: "第 {count} 次尝试",
-    waitingDuration: "已等待 {duration}",
-    waitingFirstChunk: "等待首个音频切片生成",
-    waitingFirstLongFileChunk: "等待长文件音频生成",
-    readyAudio: "已生成 {duration} 可处理音频",
-    internalChunks: "内部媒体切片 {done}/{total}",
-    downloadSegments: "下载媒体切片 {done}/{total}",
-    completedPercent: "100%",
-    failedShort: "失败",
-    jsonError: "模型返回内容无法解析。建议降低翻译并发，或切换到更稳定的翻译模型后重试。",
-    noSubtitleItems: "模型没有返回字幕条目。可以重试这段任务。",
-    retryPreloadMessage: "正在重试失败分段...",
-    reuseSourceMessage: "正在继续翻译...",
-    reuseAudioMessage: "正在继续识别...",
-    continueTaskMessage: "正在继续处理任务...",
-    rerunAsrMessage: "正在复用音频缓存重新识别；新字幕成功保存前会继续显示现有字幕。",
-    retranslateOnlyMessage: "正在重新翻译字幕，不会重新识别音频...",
-    retranslateCacheMessage: "正在使用本地缓存原文重新翻译，不会重新识别音频...",
-    retryChunkMessage: "正在重试第 {index} 个失败分段...",
-    retranslateChunkMessage: "正在重翻译第 {index} 个分段...",
-    retrySubmitted: "已提交失败分段重试。",
-    rerunAsrSubmitted: "已提交重新 ASR。",
-    retranslateSubmitted: "已提交字幕重翻译。",
-    retryChunkSubmitted: "已提交第 {index} 个失败分段重试。",
-    retranslateChunkSubmitted: "已提交第 {index} 个分段重翻译。",
-    stoppingTask: "正在停止任务...",
-    stoppedTask: "任务已停止。",
-    remoteCancellationPending: "本地处理已停止；远端 FunASR 任务取消正在确认。",
-    noAudioCacheTask: "没有可清理音频缓存的任务。",
-    runningNoClearAudio: "任务仍在运行中，请先停止或等待结束。",
-    clearingAudio: "正在清除当前任务的音频缓存...",
-    audioCleared: "当前任务音频缓存已清除。",
-    subtitleEmptyFile: "字幕文件为空。",
-    noRealTranslationMode: "当前模式下没有可显示的字幕。",
-    cueJumpTitle: "双击跳转到这句字幕",
-    seekDone: "已跳转到字幕时间点。",
-    cacheLoaded: "已加载本地缓存：{title}",
-    unnamedSubtitle: "未命名字幕",
-    bilingualNeedsSource: "双语显示需要原文轨。请重新生成字幕，或导入带原文的字幕文件。",
-    onlyTranslationTrack: "这份字幕只有译文轨。",
-    sourcePreview: "字幕会先显示原文，译文完成后自动更新。",
-    partialTranslationPreview: "部分译文已完成，剩余句子会暂时显示原文。",
-    partialTranslationReady: "第 {done}/{total} 部分翻译已完成，字幕已可先行观看，剩余翻译仍在后台继续。",
-    noPlayer: "当前页面没有可挂载字幕的播放器。",
-    noExportSubtitle: "还没有可导出的字幕。",
-    noExportRealTranslation: "当前模式下还没有可导出的字幕。",
-    srtExported: "SRT 字幕已导出。",
-    importNoSubtitle: "导入文件没有可用字幕。",
-    importNoContext: "导入文件缺少网页或媒体信息，无法保存到当前页面。",
-    importDone: "已导入 {format} 字幕，并保存到当前页面。",
-    importFailed: "导入失败：{error}",
-    fuguangJson: "SubVN JSON",
-    subtitleGeneric: "字幕",
-    noCacheLocation: "当前页面没有可定位的字幕缓存。",
-    noSavedSubtitleCache: "当前页面没有已保存的字幕缓存。",
-    subtitleCacheCleared: "已清除当前页面字幕缓存。",
-    subtitleCacheClearedCount: "已清除当前页面字幕缓存（{count} 条）。",
-    subtitleCacheClearedBackendFailed: "已清除当前页面字幕缓存（{count} 条），但页面状态同步失败：{error}",
-    subtitleCacheDisplayCleared: "当前页面没有已保存的字幕缓存，已清除当前显示的缓存字幕。",
-    subtitleCacheDisplayClearedBackendFailed: "当前页面没有已保存的字幕缓存，已清除当前显示的缓存字幕，但页面状态同步失败：{error}",
-    subtitleCacheClearFailed: "清除字幕缓存失败：{error}",
-    backgroundClearFailed: "后台没有完成字幕状态清理。",
-    noSavedCacheAndDisplayCleared: "当前页面没有已保存的字幕缓存，已清除当前显示。",
-    settingsSaved: "设置已保存。新任务会使用当前配置。",
-    settingsSaveFailed: "设置没有保存成功：{error}",
-    settingsDisplaySaveFailed: "模型配置已保存，新任务会使用当前配置；字幕显示设置没有保存成功：{error}",
-    allowedSites: "允许的网站",
-    allowedSitesHint: "只有此列表中的网站才会被注入字幕脚本和读取媒体源。",
-    allowedSite_bilibili: "Bilibili",
-    allowedSite_douyin: "抖音",
-    allowedSite_youtube: "YouTube",
-    allowedSite_tiktok: "TikTok",
-    allowedSite_xiaohongshu: "小红书 / RedNote",
-    "allowedSite_x-twitter": "X (Twitter)",
-    customSitePlaceholder: "输入域名或粘贴视频链接",
-    addCustomSite: "添加网站",
-    enableCurrentSite: "对当前网站启用",
-    removeCustomSite: "删除",
-    customSiteAdded: "已把网站加入允许列表。",
-    customSiteRemoved: "已从允许列表移除该网站。",
-    customSiteEmpty: "请输入域名或粘贴视频链接。",
-    customSiteInvalid: "链接无效，仅支持 http(s) 网站。",
-    customSiteDuplicate: "该网站已在允许列表中。",
-    customSiteMatchedBuiltin: "这是内置网站：{site}。已直接启用它而不是重复添加。",
-    currentSiteEnabled: "已为当前网站启用字幕功能。",
-    allowedSitesActionFailed: "允许网站列表操作失败：{error}",
-    allowedSiteDuplicateHint: "与上方输入的内容相同",
-    noActivatableSiteTab: "当前页面不是普通网站，无法为它启用功能。",
-    profileAdded: "已新增档案，请按需要修改并保存。",
-    profileDeleted: "已删除当前档案。保存设置后会更新本机存储。",
-    unnamedProfile: "未命名档案",
-    localOnlyPlaceholder: "只保存在本机浏览器",
-    asrKeyHint: "API 密钥只保存在本机浏览器。",
-    llmKeyHint: "API 密钥只保存在本机浏览器。",
-    startTitle: "从当前媒体源抽取音频并生成字幕。",
-    restartTitle: "从选中的媒体源重新抽取音频并创建新任务。",
-    retryNeedsExtractTitle: "音频缓存已清除，需要重新抽取全部。",
-    continueTaskTitle: "从当前卡住的位置继续，不改变抽取、ASR、翻译的边界。",
-    rerunAsrTitle: "复用已抽取音频重新识别；新结果成功保存前会继续显示现有字幕。",
-    rerunAsrNeedsAudioTitle: "没有可复用音频缓存，请重新抽取。",
-    softCaptionProvenance: "原始字幕来源：{platform}{source}{language}",
-    continueTranslateTitle: "继续翻译已有原文，不重新识别音频。",
-    continueAsrTitle: "继续识别已抽取的音频，不重新下载媒体。",
-    retryFailedTitle: "只重试当前任务里的失败分段。",
-    retranslateTitle: "只重新翻译已有原文。",
-    clearAudioRunningTitle: "任务运行中不能清理音频缓存。",
-    clearAudioAgainTitle: "再次清除当前任务的浏览器音频缓存；字幕缓存不受影响。",
-    clearAudioTitle: "只清除当前任务的浏览器音频缓存；字幕缓存不受影响。",
-    chunkRetryRunningTitle: "当前任务仍在运行，结束后可单独重试。",
-    chunkRetryTitle: "重新识别并翻译这个失败分段。",
-    chunkRetranslateTitle: "只重跑这个翻译分段。",
-    roleAudio: "音频轨",
-    roleVideo: "视频轨",
-    rolePlaylist: "播放列表",
-    roleMedia: "媒体",
-    sourcePlanKind: "计划 {kind}",
-    sourcePlanInput: "输入 {type}",
-    sourcePlanAdapter: "适配 {name}",
-    sourcePlanContainer: "容器 {name}",
-    sourcePlanDiagnosticOnly: "仅诊断",
-    sourceRequestHeaders: "请求头",
-    sourceRequest: "请求",
-    sourceResponse: "响应",
-    sourcePage: "页面",
-    sourceMediaElement: "播放器",
-    sourceJsonParse: "页面数据",
-    sourceHlsParse: "HLS 列表",
-    sourceDashParse: "DASH 列表",
-    folded: "折叠 {count}",
-    waitFirstSegment: "等待首段",
-    waitFirstLongFileSegment: "等待长文件音频",
-    activeProcessing: "{count} 处理中",
-    failedCount: "{count} 失败",
-    contextInvalidated: "扩展上下文已失效，请重新加载扩展并刷新当前页面。",
-    receivingEndMissing: "页面脚本还没有准备好，请刷新当前页面后重试。",
-    portClosed: "后台响应中断，请重试。",
-    unknownError: "未知错误",
-    backendNoResponse: "扩展后台暂时没有响应：{error}",
-    profileSiliconFlow: "硅基流动",
-    profileBailian: "阿里云百炼",
-    profileVolcengine: "火山引擎",
-    profileCustom: "自定义档案",
-    profileNew: "新档案",
-    localFilePermissionUnsupported: "当前 Chrome 不支持本地文件授权，无法稳定读取本地 file:// 视频。",
-    reasonDirectAudio: "直接音频轨",
-    reasonSingleCandidate: "单一候选",
-    reasonFoldedAudio: "已折叠 {count} 条相似候选，自动选择适合 ASR 的音频轨",
-    reasonFoldedManifest: "已折叠 {count} 条清晰度变体，选择较轻的流用于语音识别",
-    reasonFoldedSimilar: "已折叠 {count} 条相似候选"
   },
   en: {
     appName: "SubVN",
@@ -979,6 +621,10 @@ const I18N = {
     subtitleGeneric: "Subtitles",
     noCacheLocation: "No subtitle cache can be matched to this page.",
     noSavedSubtitleCache: "This page has no saved subtitle cache.",
+    batchCount: "Batch {done}/{total}",
+    noSpeechSkipped: "Skipped {count} no-speech segments",
+    subtitleListShow: "Show subtitles ({count})",
+    subtitleListHide: "Hide subtitles ({count})",
     subtitleCacheCleared: "Subtitle cache cleared for this page.",
     subtitleCacheClearedCount: "Cleared {count} subtitle cache item(s).",
     subtitleCacheClearedBackendFailed: "Cleared {count} subtitle cache item(s), but page state sync failed: {error}",
@@ -990,28 +636,6 @@ const I18N = {
     settingsSaved: "Settings saved. New tasks will use this configuration.",
     settingsSaveFailed: "Settings were not saved: {error}",
     settingsDisplaySaveFailed: "Model settings were saved and new tasks will use them, but subtitle display settings were not saved: {error}",
-    allowedSites: "Allowed Sites",
-    allowedSitesHint: "Only sites in this list get subtitle scripts injected and media sources read.",
-    allowedSite_bilibili: "Bilibili",
-    allowedSite_douyin: "Douyin",
-    allowedSite_youtube: "YouTube",
-    allowedSite_tiktok: "TikTok",
-    allowedSite_xiaohongshu: "Xiaohongshu / RedNote",
-    "allowedSite_x-twitter": "X (Twitter)",
-    customSitePlaceholder: "Enter a domain or paste a video URL",
-    addCustomSite: "Add site",
-    enableCurrentSite: "Enable for this site",
-    removeCustomSite: "Remove",
-    customSiteAdded: "Site added to the allowed list.",
-    customSiteRemoved: "Site removed from the allowed list.",
-    customSiteEmpty: "Enter a domain or paste a video link.",
-    customSiteInvalid: "Invalid link. Only http(s) websites are accepted.",
-    customSiteDuplicate: "This site is already in the allowed list.",
-    customSiteMatchedBuiltin: "This is a built-in site: {site}. Enabled it instead of adding a duplicate.",
-    currentSiteEnabled: "Subtitles enabled for the current site.",
-    allowedSitesActionFailed: "Allowed-sites action failed: {error}",
-    allowedSiteDuplicateHint: "Same as the text entered above",
-    noActivatableSiteTab: "The current tab is not a website, so it cannot be enabled.",
     profileAdded: "Profile added. Edit it as needed, then save.",
     profileDeleted: "Deleted the current profile. Save settings to update local storage.",
     unnamedProfile: "Untitled profile",
@@ -1143,6 +767,7 @@ const elements = {
   candidateList: document.querySelector("#candidateList"),
   jobStatus: document.querySelector("#jobStatus"),
   subtitleList: document.querySelector("#subtitleList"),
+  subtitleListToggle: document.querySelector("#subtitleListToggle"),
   subtitleEditToggle: document.querySelector("#subtitleEditToggle"),
   subtitleOverlayToggle: document.querySelector("#subtitleOverlayToggle"),
   subtitleModeToggle: document.querySelector("#subtitleModeToggle"),
@@ -1193,13 +818,6 @@ const elements = {
   subtitleLockCenter: document.querySelector("#subtitleLockCenter"),
   cinemaDimPercent: document.querySelector("#cinemaDimPercent"),
   resetCaptionPosition: document.querySelector("#resetCaptionPosition"),
-  builtinSitesList: document.querySelector("#builtinSitesList"),
-  customSitesList: document.querySelector("#customSitesList"),
-  customSiteInput: document.querySelector("#customSiteInput"),
-  addCustomSite: document.querySelector("#addCustomSite"),
-  enableCurrentSite: document.querySelector("#enableCurrentSite"),
-  allowedSitesHint: document.querySelector("#allowedSitesHint"),
-  allowedSitesMessage: document.querySelector("#allowedSitesMessage")
 };
 
 let activeTab = null;
@@ -1259,11 +877,10 @@ let pendingSubtitlePromise = null;
 let cachedSubtitleLoadedKey = "";
 let cacheAutoLoadInFlight = false;
 let taskDetailsExpanded = false;
+let subtitleListExpanded = false;
 let taskDetailsManuallyCollapsed = false;
 let renderedCandidateSignature = "";
 let lastActivatedTabKey = "";
-let allowedSitesState = null;
-let allowedSitesActionInFlight = false;
 // The latest address Chrome reported for the active tab; until refreshActiveTab catches up, activeTab is stale.
 let activeTabLatestNavigation = null;
 let elapsedTicker = 0;
@@ -1297,15 +914,12 @@ elements.importSubtitle.addEventListener("click", () => elements.subtitleImportF
 elements.clearSubtitleCache.addEventListener("click", () => clearCurrentSubtitleCache());
 elements.subtitleImportFile.addEventListener("change", () => importSubtitleFile());
 elements.toggleTaskDetails.addEventListener("click", () => toggleTaskDetails());
+elements.subtitleListToggle.addEventListener("click", () => {
+  subtitleListExpanded = !subtitleListExpanded;
+  applySubtitleListCollapsed();
+});
 elements.saveSettings.addEventListener("click", () => saveSettings());
 elements.resetCaptionPosition.addEventListener("click", () => resetCaptionPositionFromSidePanel());
-elements.addCustomSite.addEventListener("click", () => addCustomAllowedSiteFromInput());
-elements.customSiteInput.addEventListener("keydown", event => {
-  if (event.key === "Enter") {
-    addCustomAllowedSiteFromInput();
-  }
-});
-elements.enableCurrentSite.addEventListener("click", () => enableCurrentSiteFromPanel());
 elements.sourceLanguage.addEventListener("change", () => saveSourceLanguageSetting());
 elements.subtitleList.addEventListener("mouseenter", () => {
   subtitleListPointerInside = true;
@@ -1390,7 +1004,7 @@ function t(key, values = {}) {
 }
 
 function applyLocale() {
-  const htmlLang = currentLocale === "vi" ? "vi" : currentLocale === "zh" ? "zh-CN" : "en";
+  const htmlLang = currentLocale === "vi" ? "vi" : "en";
   if (document.documentElement) {
     document.documentElement.lang = htmlLang;
   }
@@ -1436,7 +1050,6 @@ function applyLocale() {
     renderProfileOptions(elements.llmProfileId, llmProfiles, elements.llmProfileId.value);
     renderSelectedProfile("llm");
   }
-  renderAllowedSites();
 }
 
 async function init() {
@@ -1655,198 +1268,6 @@ async function loadSettings() {
   renderSelectedProfile("llm");
   await persistNormalizedModelProfilesIfNeeded(localStored, selectedAsrId, selectedLlmId);
   await clearLegacySyncSettingsIfNeeded(syncStored);
-  await refreshAllowedSites();
-}
-
-async function refreshAllowedSites() {
-  const response = await send({
-    type: MESSAGE.GET_ALLOWED_SITES,
-    tabId: activeTab?.id || null
-  });
-  if (!response.ok) {
-    return;
-  }
-  allowedSitesState = response;
-  renderAllowedSites();
-}
-
-function setAllowedSitesMessage(text = "") {
-  elements.allowedSitesMessage.textContent = String(text || "").trim();
-}
-
-function siteDisplayName(site) {
-  const labelKey = `allowedSite_${site.id}`;
-  const label = t(labelKey);
-  // Built-in ids get localized labels; anything else falls back to the domain itself.
-  return label === labelKey ? site.domain || site.id : label;
-}
-
-function renderAllowedSites() {
-  if (!allowedSitesState || !elements.builtinSitesList) {
-    return;
-  }
-  const settings = allowedSitesState.settings || {};
-  const enabledIds = new Set(settings.allowedSiteIds || []);
-  const customSites = settings.customAllowedSites || [];
-  const activeTab = allowedSitesState.activeTab || {};
-  const currentInputDomain = parseDomainForDisplay(elements.customSiteInput.value);
-  const sameDomain = site => !currentInputDomain ||
-    site.domain === currentInputDomain ||
-    site.domain.endsWith(`.${currentInputDomain}`) ||
-    currentInputDomain.endsWith(`.${site.domain}`);
-
-  if (!elements.builtinSitesList.childElementCount) {
-    for (const site of allowedSitesState.builtInSites || []) {
-      const row = document.createElement("label");
-      row.className = "allowed-site-row";
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.dataset.siteId = site.id;
-      checkbox.checked = enabledIds.has(site.id);
-      checkbox.addEventListener("change", () => toggleBuiltinSite(site.id, checkbox.checked));
-      const name = document.createElement("span");
-      name.textContent = siteDisplayName(site);
-      row.append(checkbox, name);
-      elements.builtinSitesList.append(row);
-    }
-  } else {
-    for (const checkbox of elements.builtinSitesList.querySelectorAll("input[data-site-id]")) {
-      checkbox.checked = enabledIds.has(checkbox.dataset.siteId);
-    }
-  }
-
-  elements.customSitesList.replaceChildren();
-  for (const site of customSites) {
-    const row = document.createElement("div");
-    row.className = "allowed-site-row";
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox";
-    checkbox.checked = Boolean(site.enabled);
-    checkbox.addEventListener("change", () => toggleCustomSite(site.id, checkbox.checked));
-    const name = document.createElement("span");
-    name.textContent = site.domain;
-    if (sameDomain(site)) {
-      name.classList.add("allowed-site-duplicate");
-      name.title = t("allowedSiteDuplicateHint");
-    }
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "secondary small-button";
-    remove.textContent = t("removeCustomSite");
-    remove.addEventListener("click", () => removeCustomSite(site.id));
-    row.append(checkbox, name, remove);
-    elements.customSitesList.append(row);
-  }
-  elements.enableCurrentSite.hidden = Boolean(activeTab.allowed);
-  if (activeTab.allowed) {
-    elements.enableCurrentSite.title = "";
-  } else {
-    elements.enableCurrentSite.title = activeTab.host ? `${activeTab.host}` : "";
-  }
-}
-
-function parseDomainForDisplay(rawText) {
-  const text = String(rawText || "").trim();
-  if (!text) {
-    return "";
-  }
-  try {
-    return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`).hostname.toLowerCase();
-  } catch {
-    return "";
-  }
-}
-
-async function runAllowedSitesAction(action) {
-  if (allowedSitesActionInFlight) {
-    return;
-  }
-  allowedSitesActionInFlight = true;
-  try {
-    await action();
-    await refreshAllowedSites();
-  } finally {
-    allowedSitesActionInFlight = false;
-  }
-}
-
-function describeAllowedSitesError(error) {
-  const raw = String(error?.message || error || "");
-  const reason = raw.startsWith("invalid-custom-site:") ? raw.slice("invalid-custom-site:".length) : "";
-  const keys = new Map([
-    ["empty", "customSiteEmpty"],
-    ["invalid", "customSiteInvalid"],
-    ["unsupported-scheme", "customSiteInvalid"],
-    ["invalid-domain", "customSiteInvalid"],
-    ["duplicate", "customSiteDuplicate"],
-    ["no-activatable-tab", "noActivatableSiteTab"]
-  ]);
-  return keys.has(reason) ? t(keys.get(reason)) : t("allowedSitesActionFailed", { error: formatRuntimeError(raw) });
-}
-
-async function toggleBuiltinSite(siteId, enabled) {
-  await runAllowedSitesAction(async () => {
-    const response = await send({ type: MESSAGE.SET_ALLOWED_SITE_ENABLED, siteId, enabled });
-    if (!response.ok) {
-      setAllowedSitesMessage(describeAllowedSitesError(response.error));
-      return;
-    }
-    setAllowedSitesMessage("");
-  });
-}
-
-async function toggleCustomSite(siteId, enabled) {
-  await runAllowedSitesAction(async () => {
-    const response = await send({ type: MESSAGE.SET_CUSTOM_ALLOWED_SITE_ENABLED, siteId, enabled });
-    if (!response.ok) {
-      setAllowedSitesMessage(describeAllowedSitesError(response.error));
-      return;
-    }
-    setAllowedSitesMessage("");
-  });
-}
-
-async function removeCustomSite(siteId) {
-  await runAllowedSitesAction(async () => {
-    const response = await send({ type: MESSAGE.REMOVE_CUSTOM_ALLOWED_SITE, siteId });
-    if (!response.ok) {
-      setAllowedSitesMessage(describeAllowedSitesError(response.error));
-      return;
-    }
-    setAllowedSitesMessage(t("customSiteRemoved"));
-  });
-}
-
-async function addCustomAllowedSiteFromInput() {
-  const text = elements.customSiteInput.value.trim();
-  if (!text) {
-    setAllowedSitesMessage(t("customSiteEmpty"));
-    return;
-  }
-  await runAllowedSitesAction(async () => {
-    const response = await send({ type: MESSAGE.ADD_CUSTOM_ALLOWED_SITE, text });
-    if (!response.ok) {
-      setAllowedSitesMessage(describeAllowedSitesError(response.error));
-      return;
-    }
-    elements.customSiteInput.value = "";
-    setAllowedSitesMessage(
-      response.builtinSiteId
-        ? t("customSiteMatchedBuiltin", { site: siteDisplayName({ id: response.builtinSiteId }) })
-        : t("customSiteAdded")
-    );
-  });
-}
-
-async function enableCurrentSiteFromPanel() {
-  await runAllowedSitesAction(async () => {
-    const response = await send({ type: MESSAGE.ENABLE_CURRENT_SITE, tabId: activeTab?.id || null });
-    if (!response.ok) {
-      setAllowedSitesMessage(describeAllowedSitesError(response.error));
-      return;
-    }
-    setAllowedSitesMessage(t("currentSiteEnabled"));
-  });
 }
 
 async function persistNormalizedModelProfilesIfNeeded(stored, selectedAsrId, selectedLlmId) {
@@ -2360,7 +1781,7 @@ function deleteProfile(kind) {
 // captionPosition makes the in-page layer snap back to its default placement.
 async function resetCaptionPositionFromSidePanel() {
   try {
-    await chrome.storage.sync.remove("captionPosition");
+    await chrome.storage.sync.remove(["captionPosition", "captionTopRatio"]);
     setSettingsMessage(t("captionPositionReset"));
   } catch (error) {
     setSettingsMessage(t("captionPositionResetFailed", { error: formatRuntimeError(error?.message || String(error)) }));
@@ -2538,7 +1959,10 @@ async function startPreloadFromSidePanel({ forceAsr = false } = {}) {
       }
     }
     const selected = getSelectedCandidate();
-    if (!selected) {
+    // No candidate is still startable: platform captions alone can drive the job
+    // (the service worker falls back to a caption-only start). Only forced ASR,
+    // which needs real audio, requires a media source here.
+    if (!selected && forceAsr) {
       setMessage(t("noCandidates"));
       return;
     }
@@ -2548,15 +1972,18 @@ async function startPreloadFromSidePanel({ forceAsr = false } = {}) {
       setMessage(t("tabChangedCancel"));
       return;
     }
-    let candidate = mergePreparedLocalMediaCandidate(
-      toPreloadCandidate(selected),
-      preparedLocalCandidate
-    );
-    if (isLocalFileCandidate(candidate) && !candidate.localMediaFileKey) {
-      candidate = await prepareLocalMediaCandidateForStart(candidate);
-      if (!(await sidepanelRequestStillCurrent(requestContext))) {
-        setMessage(t("tabChangedCancel"));
-        return;
+    let candidate = null;
+    if (selected) {
+      candidate = mergePreparedLocalMediaCandidate(
+        toPreloadCandidate(selected),
+        preparedLocalCandidate
+      );
+      if (isLocalFileCandidate(candidate) && !candidate.localMediaFileKey) {
+        candidate = await prepareLocalMediaCandidateForStart(candidate);
+        if (!(await sidepanelRequestStillCurrent(requestContext))) {
+          setMessage(t("tabChangedCancel"));
+          return;
+        }
       }
     }
     const response = await send({
@@ -3151,21 +2578,27 @@ function formatCandidateReason(rawReason = "") {
   if (!text) {
     return "";
   }
-  if (text === "直接音频轨") {
+  if (text === "直接音频轨" || text === "track audio trực tiếp") {
     return t("reasonDirectAudio");
   }
-  if (text === "单一候选") {
+  if (text === "单一候选" || text === "ứng viên đơn") {
     return t("reasonSingleCandidate");
   }
-  const foldedAudio = text.match(/^已折叠\s+(\d+)\s+条相似候选，自动选择适合 ASR 的音频轨$/);
+  const foldedAudio =
+    text.match(/^Đã gộp\s+(\d+)\s+ứng viên tương tự;\s*tự chọn track audio phù hợp ASR$/) ||
+    text.match(/^已折叠\s+(\d+)\s+条相似候选，自动选择适合 ASR 的音频轨$/);
   if (foldedAudio) {
     return t("reasonFoldedAudio", { count: foldedAudio[1] });
   }
-  const foldedManifest = text.match(/^已折叠\s+(\d+)\s+条清晰度变体，选择较轻的流用于语音识别$/);
+  const foldedManifest =
+    text.match(/^Đã gộp\s+(\d+)\s+biến thể chất lượng;\s*chọn stream nhẹ hơn cho ASR$/) ||
+    text.match(/^已折叠\s+(\d+)\s+条清晰度变体，选择较轻的流用于语音识别$/);
   if (foldedManifest) {
     return t("reasonFoldedManifest", { count: foldedManifest[1] });
   }
-  const foldedSimilar = text.match(/^已折叠\s+(\d+)\s+条相似候选$/);
+  const foldedSimilar =
+    text.match(/^Đã gộp\s+(\d+)\s+ứng viên tương tự$/) ||
+    text.match(/^已折叠\s+(\d+)\s+条相似候选$/);
   if (foldedSimilar) {
     return t("reasonFoldedSimilar", { count: foldedSimilar[1] });
   }
@@ -3471,6 +2904,18 @@ async function loadSubtitleCues(jobId) {
   return { cues: parseVtt(response.vtt), source: "vtt", transcript: null, transcriptFailed };
 }
 
+function applySubtitleListCollapsed() {
+  const hasCues = subtitleCues.length > 0;
+  elements.subtitleListToggle.hidden = !hasCues;
+  elements.subtitleList.classList.toggle("collapsed", hasCues && !subtitleListExpanded);
+  if (hasCues) {
+    elements.subtitleListToggle.textContent = t(
+      subtitleListExpanded ? "subtitleListHide" : "subtitleListShow",
+      { count: subtitleCues.length }
+    );
+  }
+}
+
 function renderSubtitleCueList(options = {}) {
   const preserveScroll = options.preserveScroll === true;
   const scrollState = options.scrollState || (preserveScroll ? captureSubtitleScrollState() : null);
@@ -3481,6 +2926,7 @@ function renderSubtitleCueList(options = {}) {
     renderSubtitleNotice();
     updateTaskPanelFocus(currentJob);
     updateActionButtons(currentJob);
+    applySubtitleListCollapsed();
     if (preserveScroll) {
       restoreSubtitleScrollState(scrollState);
     }
@@ -3494,8 +2940,10 @@ function renderSubtitleCueList(options = {}) {
     if (preserveScroll) {
       restoreSubtitleScrollState(scrollState);
     }
+    applySubtitleListCollapsed();
     return;
   }
+  applySubtitleListCollapsed();
   for (const { cue, index } of visibleCues) {
     const item = document.createElement("div");
     item.className = "cue";
@@ -3753,6 +3201,7 @@ function clearSubtitles(text, jobId = "") {
   stopSubtitleFollow();
   renderSubtitleNotice("");
   renderSubtitleEditButton();
+  applySubtitleListCollapsed();
   elements.subtitleList.replaceChildren();
   elements.subtitleList.textContent = text || t("subtitlePlaceholder");
   updateTaskPanelFocus(currentJob);
@@ -4352,7 +3801,7 @@ function manualSubtitleOverrideMatches(jobId) {
 }
 
 function renderSubtitleNotice(forcedText = null) {
-  const text = forcedText ?? subtitleNoticeText();
+  const text = forcedText === null || forcedText === undefined ? subtitleNoticeText() : localizeBackgroundText(forcedText);
   elements.subtitleNotice.hidden = !text;
   elements.subtitleNotice.textContent = text || "";
 }
@@ -4686,7 +4135,7 @@ async function attachCurrentSubtitlesToPage(options = {}) {
     ...attachmentMetadata
   });
   if (!response.ok) {
-    renderSubtitleNotice(response.error || t("noPlayer"));
+    renderSubtitleNotice(localizeBackgroundText(response.error) || t("noPlayer"));
     return;
   }
   if (response.stale || response.attached === false) {
@@ -5433,6 +4882,12 @@ function chunkStageLabel(stage) {
   }[stage] || t("chunkQueued");
 }
 
+// Background messages/errors now come through in Vietnamese at the source, so no
+// zh→vi rewrite layer is needed here anymore.
+function localizeBackgroundText(text) {
+  return String(text || "");
+}
+
 function chunkMetaText(status) {
   const sourceSegments = status.sourceSegments || status.source_segments;
   const translatedSegments = status.translatedSegments || status.translated_segments;
@@ -5440,11 +4895,19 @@ function chunkMetaText(status) {
   if (status.attempts) {
     parts.push(t("attemptCount", { count: status.attempts }));
   }
+  const batchTotal = Number(status.batchTotal || 0);
+  if (batchTotal > 0) {
+    parts.push(t("batchCount", { done: Number(status.batchIndex || 0), total: batchTotal }));
+  }
   if (status.stage === "done" && !sourceSegments && !translatedSegments) {
     parts.push(t("noSpeech"));
   }
   if (sourceSegments) {
     parts.push(t("sourceSegments", { count: sourceSegments }));
+  }
+  const emptyCount = Number(status.emptyCount || 0);
+  if (emptyCount > 0) {
+    parts.push(t("noSpeechSkipped", { count: emptyCount }));
   }
   if (translatedSegments) {
     parts.push(t("translatedSegments", { count: translatedSegments }));
@@ -5550,13 +5013,13 @@ function friendlyChunkError(error) {
   if (!text) {
     return "";
   }
-  if (text.includes("自动修复也失败") || text.includes("Expecting value") || text.includes("Expecting ',' delimiter")) {
+  if (text.includes("không tự sửa được") || text.includes("自动修复也失败") || text.includes("Expecting value") || text.includes("Expecting ',' delimiter")) {
     return t("jsonError");
   }
-  if (text.includes("没有可用字幕")) {
+  if (text.includes("không trả về mục phụ đề nào") || text.includes("没有可用字幕")) {
     return t("noSubtitleItems");
   }
-  return shorten(text, 120);
+  return shorten(localizeBackgroundText(text), 120);
 }
 
 function updateActionButtons(job) {
@@ -5802,7 +5265,7 @@ function setMessage(text = "") {
 }
 
 function setTaskMessage(text = "") {
-  const value = String(text || "").trim();
+  const value = localizeBackgroundText(String(text || "")).trim();
   elements.taskMessage.textContent = value;
   elements.taskMessage.hidden = !value;
 }
@@ -5818,8 +5281,6 @@ function clearCandidateEmptyTaskMessage() {
     t("noCandidates"),
     I18N.vi.sourcesEmpty,
     I18N.vi.noCandidates,
-    I18N.zh.sourcesEmpty,
-    I18N.zh.noCandidates,
     I18N.en.sourcesEmpty,
     I18N.en.noCandidates
   ]);

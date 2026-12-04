@@ -42,7 +42,7 @@
 
   function openDb() {
     if (!globalThis.indexedDB) {
-      return Promise.reject(new Error("当前浏览器不支持本地文件授权存储。"));
+      return Promise.reject(new Error("Trình duyệt hiện tại không hỗ trợ lưu quyền file cục bộ."));
     }
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
@@ -78,7 +78,7 @@
   async function putStoredLocalMediaFileHandle(sourceUrl, handle, file = null) {
     const key = keyForSource(sourceUrl);
     if (!key) {
-      throw new Error("本地媒体文件来源无效。");
+      throw new Error("Nguồn file media cục bộ không hợp lệ.");
     }
     const mediaFile = file || await handle.getFile();
     const entry = {
@@ -120,11 +120,11 @@
   async function getStoredLocalMediaFile(keyOrSourceUrl = "") {
     const entry = await getStoredLocalMediaFileEntry(keyOrSourceUrl);
     if (!entry?.handle) {
-      throw new Error("本地媒体文件尚未授权，请点击重新抽取并选择当前文件。");
+      throw new Error("File media cục bộ chưa được cấp quyền; hãy bấm trích xuất lại và chọn file hiện tại.");
     }
     const permission = await ensureReadPermission(entry.handle);
     if (permission !== "granted") {
-      throw new Error("本地媒体文件授权已失效，请点击重新抽取并重新选择当前文件。");
+      throw new Error("Quyền đọc file media cục bộ đã hết hiệu lực; hãy bấm trích xuất lại và chọn lại file.");
     }
     const file = await entry.handle.getFile();
     return {
@@ -136,7 +136,7 @@
 
   async function pickLocalMediaFileForSource(sourceUrl = "") {
     if (typeof showOpenFilePicker !== "function") {
-      throw new Error("当前 Chrome 不支持本地文件授权，无法稳定读取本地 file:// 视频。");
+      throw new Error("Chrome hiện tại không hỗ trợ cấp quyền file cục bộ; không đọc ổn định video file:// được.");
     }
     const expectedName = localMediaFileNameFromUrl(sourceUrl);
     let handles;
@@ -147,21 +147,21 @@
       });
     } catch (error) {
       if (error?.name === "AbortError") {
-        throw new Error("已取消选择本地媒体文件。");
+        throw new Error("Đã huỷ chọn file media cục bộ.");
       }
       throw error;
     }
     const handle = handles?.[0];
     if (!handle) {
-      throw new Error("没有选择本地媒体文件。");
+      throw new Error("Chưa chọn file media cục bộ.");
     }
     const permission = await ensureReadPermission(handle, { request: true });
     if (permission !== "granted") {
-      throw new Error("未获得本地媒体文件读取权限。");
+      throw new Error("Chưa có quyền đọc file media cục bộ.");
     }
     const file = await handle.getFile();
     if (!namesLookCompatible(expectedName, file.name)) {
-      throw new Error(`请选择当前正在播放的本地文件：${expectedName || file.name}`);
+      throw new Error(`Hãy chọn đúng file cục bộ đang phát: ${expectedName || file.name}`);
     }
     const entry = await putStoredLocalMediaFileHandle(sourceUrl, handle, file);
     return {

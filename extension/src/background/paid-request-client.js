@@ -293,7 +293,7 @@ export const FuguangPaidRequestClient = (() => {
   }
 
   function abortError(reason) {
-    const error = new Error(reason?.message || String(reason || "任务已停止。"));
+    const error = new Error(reason?.message || String(reason || "Tác vụ đã dừng."));
     error.name = "AbortError";
     return error;
   }

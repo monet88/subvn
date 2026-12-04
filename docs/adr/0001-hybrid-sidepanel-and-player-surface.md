@@ -1,6 +1,6 @@
 # Hybrid Side Panel Management Hub and In-Player Viewing Surface
 
-We keep the Chrome Side Panel as the **Management Hub** (model profiles, **Allowed Sites**, **Subtitle Job** progress, cue list editing, and SRT/VTT/ASS import/export) and add a lightweight in-page viewing surface (**Player Control Anchor**, `Alt+T` **Quick Control Panel**, 6 **Subtitle Presets**, **Cinema Dimmer**, and **PiP Stage**) instead of replacing the Side Panel with a Popup and full-tab Options Studio.
+We keep the Chrome Side Panel as the **Management Hub** (model profiles, **Subtitle Job** progress, cue list editing, and SRT/VTT/ASS import/export) and add a lightweight in-page viewing surface (**Player Control Anchor**, `Alt+T` **Quick Control Panel**, 6 **Subtitle Presets**, **Cinema Dimmer**, and **PiP Stage**) instead of replacing the Side Panel with a Popup and full-tab Options Studio.
 
 ## Considered Options
 

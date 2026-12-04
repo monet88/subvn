@@ -140,7 +140,7 @@ test("cinema dimmer saves and restores a pre-existing inline filter", () => {
   assert.equal(stray.style.filter, "saturate(2)");
 });
 
-test("center lock clamps drag x to 0.5 while y stays free", async () => {
+test("a drag always wins: x moves freely even while center lock stays on", async () => {
   const video = new FakeMedia({ currentTime: 1, paused: false });
   const harness = createHarness({ videos: [video], settings: { subtitleLockCenter: true } });
   await harness.ready();
@@ -156,8 +156,8 @@ test("center lock clamps drag x to 0.5 while y stays free", async () => {
   harness.context.document.dispatchEvent({ type: "mouseup", clientX: 20, clientY: 300 });
 
   const overlay = harness.overlay();
-  assert.equal(overlay.style.left, "50vw", "center lock must pin x at 50%");
-  assert.notEqual(overlay.style.top, "72vh", "vertical drag must stay free");
+  assert.equal(overlay.style.left, "240px", "horizontal drag must be free even with center lock on");
+  assert.notEqual(overlay.style.top, "180px", "vertical drag must stay free");
 });
 
 test("center lock off restores free two-dimensional dragging", async () => {
@@ -176,7 +176,7 @@ test("center lock off restores free two-dimensional dragging", async () => {
   harness.context.document.dispatchEvent({ type: "mouseup", clientX: 20, clientY: 300 });
 
   const overlay = harness.overlay();
-  assert.notEqual(overlay.style.left, "50vw", "x must move off-center when unlocked");
+  assert.notEqual(overlay.style.left, "320px", "x must move off-center when unlocked");
 });
 
 test("cinema dimmer follows storage changes and media rebinding", async () => {
@@ -218,12 +218,12 @@ test("toggling center lock on snaps a dragged x back to center", async () => {
   });
   harness.context.document.dispatchEvent({ type: "mousemove", clientX: 20, clientY: 300 });
   harness.context.document.dispatchEvent({ type: "mouseup", clientX: 20, clientY: 300 });
-  assert.notEqual(harness.overlay().style.left, "50vw", "sanity: drag moved x off-center while unlocked");
+  assert.notEqual(harness.overlay().style.left, "320px", "sanity: drag moved x off-center while unlocked");
 
   harness.emitStorage({ subtitleLockCenter: { newValue: true } });
   await harness.ready();
 
-  assert.equal(harness.overlay().style.left, "50vw", "enabling center lock must snap x back to center");
+  assert.equal(harness.overlay().style.left, "320px", "enabling center lock must snap x back to center");
 });
 
 test("removing captionPosition (sidepanel reset) snaps the overlay back to default", async () => {
@@ -241,14 +241,14 @@ test("removing captionPosition (sidepanel reset) snaps the overlay back to defau
   });
   harness.context.document.dispatchEvent({ type: "mousemove", clientX: 20, clientY: 300 });
   harness.context.document.dispatchEvent({ type: "mouseup", clientX: 20, clientY: 300 });
-  assert.notEqual(harness.overlay().style.left, "50vw", "sanity: drag moved x off-center while unlocked");
+  assert.notEqual(harness.overlay().style.left, "320px", "sanity: drag moved x off-center while unlocked");
 
   // The sidepanel reset removes the key; a removal carries only oldValue.
   harness.emitStorage({ captionPosition: { oldValue: { x: 0.2, y: 0.5 } } });
   await harness.ready();
 
-  assert.equal(harness.overlay().style.left, "50vw", "position removal must reset x to the centered default");
-  assert.equal(harness.overlay().style.top, "72vh", "position removal must reset y to the default");
+  assert.equal(harness.overlay().style.left, "320px", "position removal must reset x to the centered default");
+  assert.equal(harness.overlay().style.top, "180px", "position removal must reset y to the default");
 });
 
 test("management hub exposes the six presets with vi/zh/en labels and no stray Chinese in new copy", () => {
@@ -286,4 +286,25 @@ test("management hub exposes the six presets with vi/zh/en labels and no stray C
     sidepanelSource.indexOf('captionPositionResetFailed: "Failed')
   );
   assert.equal(/[一-鿿]/.test(enBlock), false, "English labels must be free of Chinese characters");
+});
+
+test("fresh install defaults player overlay y to 0.5 and transient small rects do not mutate saved position", async () => {
+  const video = new FakeMedia({ currentTime: 1, paused: false });
+  const harness = createHarness({ videos: [video] });
+  await harness.ready();
+  assert.equal((await harness.send({ type: "FUGUANG_ATTACH_VTT", vtt: SAMPLE_VTT })).ok, true);
+  assert.equal(harness.overlay().style.top, "180px", "fresh install must default player y to 0.5, not legacy 0.72");
+
+  // Transient collapsed rect should clamp rendered style without overwriting saved 0.5 ratio.
+  video.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 20 });
+  harness.videos[0].currentTime = 1.1;
+  harness.videos[0].dispatchEvent({ type: "timeupdate" });
+  video.getBoundingClientRect = () => ({ left: 0, top: 0, width: 640, height: 360 });
+  assert.equal((await harness.send({ type: "FUGUANG_ATTACH_VTT", vtt: SAMPLE_VTT })).ok, true);
+  assert.equal(harness.overlay().style.top, "180px", "restored rect must keep original saved 0.5 ratio");
+
+  const legacyHarness = createHarness({ videos: [new FakeMedia({ currentTime: 1, paused: false })], settings: { captionTopRatio: 0.8 } });
+  await legacyHarness.ready();
+  assert.equal((await legacyHarness.send({ type: "FUGUANG_ATTACH_VTT", vtt: SAMPLE_VTT })).ok, true);
+  assert.equal(legacyHarness.overlay().style.top, "288px", "explicit legacy captionTopRatio still migrates when captionPosition is absent");
 });

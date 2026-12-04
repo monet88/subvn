@@ -16,7 +16,7 @@
         }
       };
       request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error || new Error("无法打开字幕缓存。"));
+      request.onerror = () => reject(request.error || new Error("Không mở được bộ nhớ đệm phụ đề."));
     });
   }
 
@@ -29,7 +29,7 @@
       const transaction = db.transaction(SUBTITLE_CACHE_STORE, "readonly");
       const request = transaction.objectStore(SUBTITLE_CACHE_STORE).get(id);
       request.onsuccess = () => resolve(request.result || null);
-      request.onerror = () => reject(request.error || new Error("无法读取字幕缓存。"));
+      request.onerror = () => reject(request.error || new Error("Không đọc được bộ nhớ đệm phụ đề."));
       transaction.oncomplete = () => db.close();
     });
   }
@@ -43,14 +43,14 @@
       request.onsuccess = () => {
         entries = Array.isArray(request.result) ? request.result : [];
       };
-      request.onerror = () => reject(request.error || new Error("无法读取字幕缓存。"));
+      request.onerror = () => reject(request.error || new Error("Không đọc được bộ nhớ đệm phụ đề."));
       transaction.oncomplete = () => {
         db.close();
         resolve(entries);
       };
       transaction.onerror = () => {
         db.close();
-        reject(transaction.error || new Error("无法读取字幕缓存。"));
+        reject(transaction.error || new Error("Không đọc được bộ nhớ đệm phụ đề."));
       };
     });
   }
@@ -74,7 +74,7 @@
           }
         };
         request.onerror = () => {
-          reject(request.error || new Error("无法读取字幕缓存。"));
+          reject(request.error || new Error("Không đọc được bộ nhớ đệm phụ đề."));
         };
       }
       transaction.oncomplete = () => {
@@ -83,7 +83,7 @@
       };
       transaction.onerror = () => {
         db.close();
-        reject(transaction.error || new Error("无法删除字幕缓存。"));
+        reject(transaction.error || new Error("Không xóa được bộ nhớ đệm phụ đề."));
       };
     });
   }
@@ -99,7 +99,7 @@
       };
       transaction.onerror = () => {
         db.close();
-        reject(transaction.error || new Error("无法写入字幕缓存。"));
+        reject(transaction.error || new Error("Không ghi được bộ nhớ đệm phụ đề."));
       };
     });
     await pruneSubtitleCache({ protectedId: options.protectedId || entry?.id || "" });
@@ -150,14 +150,14 @@
           }
         }
       };
-      request.onerror = () => reject(request.error || new Error("无法维护字幕缓存。"));
+      request.onerror = () => reject(request.error || new Error("Không bảo trì được bộ nhớ đệm phụ đề."));
       transaction.oncomplete = () => {
         db.close();
         resolve();
       };
       transaction.onerror = () => {
         db.close();
-        reject(transaction.error || new Error("无法维护字幕缓存。"));
+        reject(transaction.error || new Error("Không bảo trì được bộ nhớ đệm phụ đề."));
       };
     });
   }

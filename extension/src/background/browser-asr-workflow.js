@@ -59,21 +59,21 @@ export const FuguangBrowserAsrWorkflow = (() => {
       return file.buffer;
     }
     if (Array.isArray(file?.parts) && file.parts.length) {
-      throw new Error("识别音频分段仍由多个 MP3 片段组成，不能直接字节拼接上传；请重新抽取音频。");
+      throw new Error("Đoạn audio nhận dạng vẫn gồm nhiều mảnh MP3, không nối byte trực tiếp để upload được; hãy trích xuất lại audio.");
     }
     if (file?.cacheUrl) {
       const url = new URL(String(file.cacheUrl));
       if (url.origin !== "https://fuguang.local" || !url.pathname.startsWith("/__fuguang_audio_cache/")) {
-        throw new Error("识别音频分段引用了无效的内部缓存地址。");
+        throw new Error("Đoạn audio nhận dạng tham chiếu địa chỉ cache nội bộ không hợp lệ.");
       }
       const cache = await caches.open(WEB_FFMPEG_AUDIO_CACHE);
       const response = await cache.match(url.toString());
       if (!response) {
-        throw new Error("浏览器内音频缓存已失效，请重新抽取音频。");
+        throw new Error("Cache audio trong trình duyệt đã hết hiệu lực; hãy trích xuất lại audio.");
       }
       return response.arrayBuffer();
     }
-    throw new Error("识别音频分段缺少可上传的数据。");
+    throw new Error("Đoạn audio nhận dạng thiếu dữ liệu để upload.");
   }
 function isUsableBrowserAudioFile(file) {
   if (file?.buffer instanceof ArrayBuffer || Boolean(file?.cacheUrl)) {
@@ -97,7 +97,7 @@ function browserAudioFileByteLength(file) {
 
 function assertBrowserAsrChunkCanUpload(chunk = {}, asrConfig = {}, byteLength = null, fileBuffer = null) {
   if (Array.isArray(chunk.file?.parts) && chunk.file.parts.length) {
-    throw new Error("识别音频分段仍由多个 MP3 片段组成，不能直接字节拼接上传；请重新抽取音频。");
+    throw new Error("Đoạn audio nhận dạng vẫn gồm nhiều mảnh MP3, không nối byte trực tiếp để upload được; hãy trích xuất lại audio.");
   }
   const bytes = Math.max(
     0,
@@ -105,7 +105,7 @@ function assertBrowserAsrChunkCanUpload(chunk = {}, asrConfig = {}, byteLength =
   );
   const maxBytes = browserAsrMaxUploadBytes(asrConfig);
   if (bytes > maxBytes) {
-    throw new Error(`识别音频分段过大（${formatBytes(bytes)}），超过当前 ASR 上传限制（${formatBytes(maxBytes)}）。请降低 ASR 上传窗口或改用支持长文件的 ASR。`);
+    throw new Error(`Đoạn audio nhận dạng quá lớn (${formatBytes(bytes)}), vượt giới hạn upload ASR hiện tại (${formatBytes(maxBytes)}). Hãy giảm cửa sổ upload ASR hoặc dùng ASR hỗ trợ file dài.`);
   }
   if (fileBuffer instanceof ArrayBuffer) {
     assertBrowserAsrUploadAudioBytes(chunk.file || {}, fileBuffer);
@@ -127,7 +127,7 @@ function assertBrowserAsrUploadAudioBytes(file = {}, buffer) {
   if (valid) {
     return;
   }
-  throw new Error(`ASR 音频格式校验失败：${file.name || "音频分段"} 标记为 ${file.mime || kind}，但文件头不是有效的 ${kind.toUpperCase()} 音频；请重新抽取音频。`);
+  throw new Error(`Xác minh định dạng audio ASR thất bại: ${file.name || "đoạn audio"} được đánh dấu ${file.mime || kind} nhưng header không phải audio ${kind.toUpperCase()} hợp lệ; hãy trích xuất lại audio.`);
 }
 
 function browserAsrExpectedAudioContainer(file = {}) {
@@ -315,7 +315,7 @@ async function transcribeBrowserAudioChunk(chunk, asrConfig, options = {}) {
         matureAsrPlan: retry.matureAsrPlan
       });
       diagnostics.retry = {
-        reason: "clip_timestamps 请求失败，已不带 clip_timestamps 重试。",
+        reason: "Yêu cầu clip_timestamps thất bại; đã thử lại mà không dùng clip_timestamps.",
         request: {
           fields: retry.requestFields.map(([name, value]) => [name, String(value)])
         },
@@ -473,12 +473,12 @@ async function transcribeBrowserAudioChunk(chunk, asrConfig, options = {}) {
         if (isBrowserAbortError(error, options.signal) || !clipTimestampsPostprocessed.finalSegments.length) {
           throw error;
         }
-        recoveryWarning = new Error(`ASR 补救请求失败，已保留首次结果：${error.message || String(error)}`);
+        recoveryWarning = new Error(`Yêu cầu ASR cứu lỗi thất bại; đã giữ kết quả lần đầu: ${error.message || String(error)}`);
         diagnostics.retry = {
           reason: coverageRetry.reason,
           error: {
             stage: error.asrStage || "asr_request",
-            message: error.message || String(error || "ASR 补救请求失败"),
+            message: error.message || String(error || "Yêu cầu ASR cứu lỗi thất bại"),
             ...(Number.isFinite(Number(error.asrStatus)) ? { status: Number(error.asrStatus) } : {})
           }
         };
@@ -753,7 +753,7 @@ async function collectBrowserAsrSpeechAudioChunks(sourceChunk, fileBuffer, fileN
     }
   });
   if (!response?.ok) {
-    throw new Error(response?.error || "Web FFmpeg 生成 VAD 语音窗口失败。");
+    throw new Error(response?.error || "Web FFmpeg tạo cửa sổ giọng nói VAD thất bại.");
   }
   return response.result || {};
 }
@@ -795,7 +795,7 @@ function browserAsrAttemptDiagnosticsFromError(error) {
     ...(error?.asrMaturePlan ? { matureAsrPlan: cloneJsonForDiagnostics(error.asrMaturePlan) } : {}),
     error: {
       stage: error?.asrStage || "asr_request",
-      message: error?.message || String(error || "ASR 请求失败"),
+      message: error?.message || String(error || "Yêu cầu ASR thất bại"),
       ...(Number.isFinite(Number(error?.asrStatus)) ? { status: Number(error.asrStatus) } : {})
     }
   };
@@ -952,7 +952,7 @@ function applyBrowserAsrErrorDiagnostics(diagnostics, error) {
   }
   diagnostics.error = {
     stage: error.asrStage || "asr_request",
-    message: error.message || String(error || "ASR 请求失败"),
+    message: error.message || String(error || "Yêu cầu ASR thất bại"),
     ...(Number.isFinite(Number(error.asrStatus)) ? { status: Number(error.asrStatus) } : {})
   };
 }
@@ -1094,7 +1094,7 @@ async function requestBrowserAsrTranscription({ endpoint, timeoutMs, asrConfig, 
       throw browserAbortError(signal.reason);
     }
     if (timedOut || controller.signal.aborted) {
-      throw createBrowserAsrRequestError(`ASR 请求超时（${Math.round(timeoutMs / 1000)} 秒）：${endpoint}`, {
+      throw createBrowserAsrRequestError(`Yêu cầu ASR quá hạn (${Math.round(timeoutMs / 1000)} giây): ${endpoint}`, {
         requestFields,
         matureAsrPlan: requestMatureAsrPlan
       });
@@ -1140,7 +1140,7 @@ function linkBrowserAbortSignal(signal, controller) {
 }
 
 function browserAbortError(reason) {
-  const error = new Error(reason?.message || "任务已停止。");
+  const error = new Error(reason?.message || "Tác vụ đã dừng.");
   error.name = "AbortError";
   error[BROWSER_ABORT_ERROR_BRAND] = true;
   if (reason instanceof Error) {

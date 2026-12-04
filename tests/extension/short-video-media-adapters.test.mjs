@@ -284,7 +284,7 @@ function douyinCandidate(itemId, role = "media") {
     "500 stays with the generic retry path"
   );
   assert.equal(
-    shortVideoAdapter.shouldRetryShortVideoAfterExpiry(new Error("媒体文件下载失败：HTTP 410"), douyin),
+    shortVideoAdapter.shouldRetryShortVideoAfterExpiry(new Error("Tải file media thất bại: HTTP 410"), douyin),
     true,
     "localized offscreen error wording still carries the HTTP status"
   );

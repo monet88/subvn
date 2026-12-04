@@ -648,7 +648,7 @@ function positiveInteger(value, field) {
 
 function throwIfAborted(signal) {
   if (!signal?.aborted) return;
-  const error = signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason || "任务已停止。"));
+  const error = signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason || "Tác vụ đã dừng."));
   error.name = "AbortError";
   throw error;
 }

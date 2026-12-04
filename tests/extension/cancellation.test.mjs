@@ -28,8 +28,8 @@ test("translation cancellation stops retries after one in-flight request", async
       { signal: controller.signal }
     );
     await Promise.resolve();
-    controller.abort(new Error("任务已停止。"));
-    await assert.rejects(promise, error => error?.name === "AbortError" && /任务已停止/.test(error.message));
+    controller.abort(new Error("Tác vụ đã dừng。"));
+    await assert.rejects(promise, error => error?.name === "AbortError" && /Tác vụ đã dừng/.test(error.message));
     assert.equal(calls, 1);
   } finally {
     if (originalRequest) {
@@ -59,11 +59,11 @@ test("Fun-ASR cancellation interrupts the polling wait without another request",
       {
         signal: controller.signal,
         onProgress() {
-          controller.abort(new Error("任务已停止。"));
+          controller.abort(new Error("Tác vụ đã dừng。"));
         }
       }
     );
-    await assert.rejects(promise, error => error?.name === "AbortError" && /任务已停止/.test(error.message));
+    await assert.rejects(promise, error => error?.name === "AbortError" && /Tác vụ đã dừng/.test(error.message));
     assert.equal(calls, 1);
   } finally {
     globalThis.fetch = originalFetch;
@@ -400,7 +400,7 @@ test("translation structural repair reaches every singleton when a full batch is
         "zh-CN",
         {}
       ),
-      /没有得到可用译文/
+      /không có bản dịch dùng được/
     );
     assert.equal(calls, 120, "the 60-item binary split must inspect every singleton instead of stopping at an added quota");
   } finally {
@@ -433,7 +433,7 @@ test("translation invalid indexes are isolated through the complete split tree",
         "zh-CN",
         {}
       ),
-      /没有得到可用译文/
+      /không có bản dịch dùng được/
     );
     assert.equal(calls, 120, "invalid indexes must not trigger an added quota that skips later source segments");
   } finally {

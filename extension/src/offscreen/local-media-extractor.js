@@ -32,7 +32,7 @@
           if (!signal?.aborted) {
             return;
           }
-          throw signal.reason instanceof Error ? signal.reason : new Error("任务已停止。");
+          throw signal.reason instanceof Error ? signal.reason : new Error("Tác vụ đã dừng.");
         };
 
     function localMediaOverride(name, fallback) {
@@ -50,7 +50,7 @@
     async function extractLocalMediaAudioWithWebFfmpeg(message) {
       const sourceUrl = String(message.sourceUrl || "");
       if (!isLocalFileMediaSourceUrl(sourceUrl)) {
-        throw new Error("本地媒体分片抽取只支持 file:// 来源。");
+        throw new Error("Trích xuất media cục bộ theo chunk chỉ hỗ trợ nguồn file://.");
       }
       const mediabunny = await loadMediabunny();
       const inputInfo = await createLocalMediaMediabunnyInput(sourceUrl, mediabunny, message);
@@ -59,7 +59,7 @@
         input.dispose?.();
         throw message.abortSignal.reason instanceof Error
           ? message.abortSignal.reason
-          : new Error("任务已停止。");
+          : new Error("Tác vụ đã dừng.");
       }
       const onAbort = () => input.dispose?.();
       message.abortSignal?.addEventListener?.("abort", onAbort, { once: true });
@@ -74,23 +74,23 @@
       try {
         const audioTrack = await input.getPrimaryAudioTrack();
         if (!audioTrack) {
-          throw new Error("本地媒体文件没有可用音轨。");
+          throw new Error("File media cục bộ không có track audio nào.");
         }
         const codec = await audioTrack.getCodec();
         if (!codec) {
-          throw new Error("本地媒体音轨编码未知，无法分片抽取。");
+          throw new Error("Codec track audio cục bộ không xác định, không trích xuất theo chunk được.");
         }
         const outputSpec = selectLocalMediaAudioOutputSpec(mediabunny, codec);
         if (!outputSpec) {
-          throw new Error(`本地媒体音轨编码 ${codec} 暂不能在浏览器内无损分片封装。`);
+          throw new Error(`Codec track audio cục bộ ${codec} chưa đóng gói lossless theo chunk được trong trình duyệt.`);
         }
         const duration = await resolveLocalMediaAudioDuration(input, audioTrack, message);
         if (!duration) {
-          throw new Error("无法确定本地媒体音轨时长。");
+          throw new Error("Không xác định được thời lượng track audio cục bộ.");
         }
         const specs = buildLocalMediaLogicalChunkSpecs(duration, logicalChunkSeconds);
         if (!specs.length) {
-          throw new Error("本地媒体音轨没有可抽取的时间范围。");
+          throw new Error("Track audio cục bộ không có khoảng thời gian để trích xuất.");
         }
         const decoderConfig = await audioTrack.getDecoderConfig().catch(() => null);
         const sink = new mediabunny.EncodedPacketSink(audioTrack);
@@ -99,7 +99,7 @@
           : await extractLocalMediaAudioChunksByRange(message, mediabunny, sink, codec, decoderConfig, outputSpec, specs);
         const bytes = chunks.reduce((sum, chunk) => sum + (Number(chunk.bytes || chunk.file?.bytes || 0) || 0), 0);
         if (!chunks.length) {
-          throw new Error("本地媒体音轨没有生成可上传 ASR 的音频分片。");
+          throw new Error("Track audio cục bộ không tạo được phân đoạn audio để upload ASR.");
         }
         return {
           chunks,
@@ -148,21 +148,21 @@
       }
       const files = globalThis.FuguangLocalMediaFiles;
       if (!files?.getStoredLocalMediaFile) {
-        throw new Error("本地媒体文件授权模块未加载，请重新加载扩展后重试。");
+        throw new Error("Module cấp quyền file media cục bộ chưa tải; hãy tải lại extension rồi thử lại.");
       }
       if (typeof mediabunny.BlobSource !== "function") {
-        throw new Error("本地媒体文件随机读取模块不可用，请重新加载扩展后重试。");
+        throw new Error("Module đọc ngẫu nhiên file cục bộ không khả dụng; hãy tải lại extension rồi thử lại.");
       }
       let stored;
       try {
         stored = await files.getStoredLocalMediaFile(key);
       } catch (error) {
-        throw new Error(`本地媒体文件授权读取失败：${error.message || String(error)}`);
+        throw new Error(`Đọc file đã cấp quyền thất bại: ${error.message || String(error)}`);
       }
       const file = stored?.file;
       if (!file || typeof file.size !== "number" ||
           (typeof Blob === "function" && !(file instanceof Blob))) {
-        throw new Error("本地媒体文件授权结果无效，请点击重新抽取并重新选择当前文件。");
+        throw new Error("Kết quả cấp quyền file không hợp lệ; hãy bấm trích xuất lại và chọn lại file.");
       }
       validateStoredLocalMediaFile(message, file);
       return {
@@ -183,27 +183,27 @@
       const expectedName = String(message.localMediaFileName || "").trim();
       const actualName = String(file?.name || "").trim();
       if (expectedName && actualName && expectedName !== actualName) {
-        throw new Error("本地媒体文件授权结果与当前播放器不一致，请重新选择当前文件。");
+        throw new Error("Kết quả cấp quyền file không khớp trình phát hiện tại; hãy chọn lại file.");
       }
       const expectedSize = Number(message.localMediaFileSize || 0) || 0;
       if (expectedSize > 0 && Number(file?.size || 0) !== expectedSize) {
-        throw new Error("本地媒体文件授权结果与当前播放器不一致，请重新选择当前文件。");
+        throw new Error("Kết quả cấp quyền file không khớp trình phát hiện tại; hãy chọn lại file.");
       }
       const expectedLastModified = Number(message.localMediaFileLastModified || 0) || 0;
       const actualLastModified = Number(file?.lastModified || 0) || 0;
       if (expectedLastModified > 0 && actualLastModified > 0 && actualLastModified !== expectedLastModified) {
-        throw new Error("本地媒体文件授权结果与当前播放器不一致，请重新选择当前文件。");
+        throw new Error("Kết quả cấp quyền file không khớp trình phát hiện tại; hãy chọn lại file.");
       }
     }
 
     function localMediaInputProgressMessage(inputInfo = {}) {
       if (inputInfo.sourceMode === "stream") {
-        return "正在流式解析本地媒体音轨";
+        return "Đang phân tích track audio cục bộ theo stream";
       }
       if (inputInfo.sourceMode === "blob") {
-        return "正在读取已授权本地媒体音轨";
+        return "Đang đọc track audio cục bộ đã cấp quyền";
       }
-      return "正在解析本地媒体音轨";
+      return "Đang phân tích track audio cục bộ";
     }
 
     function createLocalMediaMediabunnySource(sourceUrl, mediabunny) {
@@ -224,10 +224,10 @@
       try {
         response = await fetch(sourceUrl);
       } catch (error) {
-        throw new Error(`本地媒体文件读取失败：${error.message || String(error)}。请确认文件仍可访问，并在扩展详情中允许访问文件网址。`);
+        throw new Error(`Đọc file media cục bộ thất bại: ${error.message || String(error)}. Hãy chắc chắn file vẫn truy cập được và cho phép truy cập file URL trong chi tiết extension.`);
       }
       if (!localMediaStreamResponseLooksReadable(response)) {
-        throw new Error(`本地媒体流式读取失败：HTTP ${response?.status || 0}`);
+        throw new Error(`Đọc stream media cục bộ thất bại: HTTP ${response?.status || 0}`);
       }
       return new mediabunny.ReadableStreamSource(response.body, {
         maxCacheSize: LOCAL_MEDIA_DEMUX_CACHE_BYTES
@@ -241,7 +241,7 @@
           headers: { Range: "bytes=0-0" }
         });
       } catch (error) {
-        throw new Error(`本地媒体文件读取失败：${error.message || String(error)}。请确认文件仍可访问，并在扩展详情中允许访问文件网址。`);
+        throw new Error(`Đọc file media cục bộ thất bại: ${error.message || String(error)}. Hãy chắc chắn file vẫn truy cập được và cho phép truy cập file URL trong chi tiết extension.`);
       }
       try {
         const contentRange = parseContentRangeHeader(
@@ -260,14 +260,14 @@
     }
 
     function createLocalMediaSizeUnavailableError() {
-      const error = new Error("浏览器没有返回本地文件大小。");
+      const error = new Error("Trình duyệt không trả về kích thước file cục bộ.");
       error.localMediaSizeUnavailable = true;
       return error;
     }
 
     function isLocalMediaSizeUnavailableError(error) {
       return Boolean(error?.localMediaSizeUnavailable) ||
-        /浏览器没有返回本地文件大小/.test(String(error?.message || error || ""));
+        /Trình duyệt không trả về kích thước file cục bộ|浏览器没有返回本地文件大小/.test(String(error?.message || error || ""));
     }
 
     async function fetchLocalMediaRange(sourceUrl, start, end) {
@@ -280,21 +280,21 @@
           headers: { Range: `bytes=${offset}-${endExclusive - 1}` }
         });
       } catch (error) {
-        throw new Error(`本地媒体文件读取失败：${error.message || String(error)}。请确认文件仍可访问，并在扩展详情中允许访问文件网址。`);
+        throw new Error(`Đọc file media cục bộ thất bại: ${error.message || String(error)}. Hãy chắc chắn file vẫn truy cập được và cho phép truy cập file URL trong chi tiết extension.`);
       }
       if (!localMediaRangeResponseLooksReadable(response)) {
-        throw new Error(`本地媒体分片读取失败：HTTP ${response?.status || 0}`);
+        throw new Error(`Đọc chunk media cục bộ thất bại: HTTP ${response?.status || 0}`);
       }
       const contentRange = parseContentRangeHeader(
         response.headers?.get?.("content-range") || response.headers?.get?.("Content-Range") || ""
       );
       if (response.status === 206) {
         if (contentRange && (contentRange.offset !== offset || contentRange.endExclusive !== endExclusive)) {
-          throw new Error("浏览器返回的本地文件 Range 与请求不一致。");
+          throw new Error("Range file cục bộ trả về không khớp yêu cầu.");
         }
         const buffer = await response.arrayBuffer();
         if (buffer.byteLength !== length) {
-          throw new Error("浏览器未按 Range 返回本地文件片段。");
+          throw new Error("Trình duyệt không trả đúng chunk file theo Range.");
         }
         return new Uint8Array(buffer);
       }
@@ -307,7 +307,7 @@
         return new Uint8Array(buffer);
       }
       response.body?.cancel?.().catch?.(() => {});
-      throw new Error("浏览器没有按 Range 返回本地文件片段。");
+      throw new Error("Trình duyệt không trả chunk file theo Range.");
     }
 
     function localMediaRangeResponseLooksReadable(response) {
@@ -328,7 +328,7 @@
       if (!response.body?.getReader) {
         const buffer = await response.arrayBuffer();
         if (buffer.byteLength > maxBytes) {
-          throw new Error("浏览器返回的本地文件片段超过请求范围。");
+          throw new Error("Chunk file cục bộ trả về vượt phạm vi yêu cầu.");
         }
         return buffer;
       }
@@ -344,7 +344,7 @@
           const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
           total += bytes.byteLength;
           if (total > maxBytes) {
-            throw new Error("浏览器返回的本地文件片段超过请求范围。");
+            throw new Error("Chunk file cục bộ trả về vượt phạm vi yêu cầu.");
           }
           parts.push(bytes);
         }
@@ -391,8 +391,8 @@
         return;
       }
       throw new Error(
-        `本地媒体文件时长与当前播放器时长不一致：当前播放器 ${formatLocalMediaDuration(expected)}，` +
-        `已授权文件 ${formatLocalMediaDuration(actual)}。请重新抽取并选择当前正在播放的文件。`
+        `Thời lượng file không khớp trình phát hiện tại: trình phát ${formatLocalMediaDuration(expected)}, ` +
+        `File đã cấp quyền là ${formatLocalMediaDuration(actual)}. Hãy trích xuất lại và chọn đúng file đang phát.`
       );
     }
 
@@ -411,7 +411,7 @@
     }
 
     function formatLocalMediaDuration(seconds) {
-      return `${Math.round((Number(seconds) || 0) * 1000) / 1000} 秒`;
+      return `${Math.round((Number(seconds) || 0) * 1000) / 1000} giây`;
     }
 
     function buildLocalMediaLogicalChunkSpecs(duration, logicalChunkSeconds) {
@@ -471,7 +471,7 @@
       const startPacket = await sink.getPacket(Math.max(0, spec.start)).catch(() => null) ||
         await sink.getFirstPacket().catch(() => null);
       if (!startPacket) {
-        throw new Error("本地媒体音轨没有可读取的音频 packet。");
+        throw new Error("Track audio cục bộ không có packet audio nào đọc được.");
       }
       const session = await createLocalMediaMuxSession(mediabunny, codec, outputSpec, spec);
       for await (const packet of sink.packets(startPacket)) {
@@ -502,7 +502,7 @@
             internalChunksDone: index,
             internalChunksTotal: specs.length,
             readySeconds: Math.round(spec.coreStart),
-            message: `正在重置 Web FFmpeg 工作区，准备处理本地音频分片 ${index + 1}/${specs.length}`
+            message: `Đang reset workspace Web FFmpeg để xử lý audio chunk cục bộ ${index + 1}/${specs.length}`
           });
           throwIfLocalMediaJobAborted(message.abortSignal);
           await reloadWebFfmpegFrame(message.webFfmpegUrl, message.abortSignal);
@@ -626,7 +626,7 @@
       await session.output.finalize();
       const buffer = session.target.buffer;
       if (!(buffer instanceof ArrayBuffer) || !buffer.byteLength || !session.packetCount) {
-        throw new Error("本地媒体音轨分片封装结果为空。");
+        throw new Error("Kết quả đóng gói chunk track audio cục bộ rỗng.");
       }
       return {
         buffer,
@@ -669,7 +669,7 @@
           internalChunksDone: index,
           internalChunksTotal: groupCount,
           readySeconds: Math.round(spec.coreStart),
-          message: `本地音频分片 ${index + 1}/${groupCount} 转码异常，正在重置 Web FFmpeg 后重试`
+          message: `Transcode audio chunk cục bộ ${index + 1}/${groupCount} gặp lỗi, đang reset Web FFmpeg rồi thử lại`
         });
         try {
           throwIfLocalMediaJobAborted(message.abortSignal);
@@ -679,7 +679,7 @@
           return await extractLocalMediaAudioWindowWithWebFfmpeg(message, encoded, spec, index, groupCount);
         } catch (retryError) {
           throwIfLocalMediaJobAborted(message.abortSignal);
-          throw new Error(`${retryError.message || retryError}（已重置 Web FFmpeg 后重试本地音频分片 ${index + 1}/${groupCount}，仍然失败；原错误：${error.message || error}）`);
+          throw new Error(`${retryError.message || retryError} (đã reset Web FFmpeg rồi thử lại audio chunk cục bộ ${index + 1}/${groupCount}, vẫn thất bại; lỗi gốc: ${error.message || error})`);
         }
       }
     }
@@ -731,8 +731,8 @@
           internalChunksTotal: groupCount,
           readySeconds: Math.round(spec.coreStart),
           message: progress.message
-            ? `正在转码本地音频分片 ${index + 1}/${groupCount}：${progress.message}`
-            : `正在转码本地音频分片 ${index + 1}/${groupCount}`
+            ? `Đang transcode audio chunk cục bộ ${index + 1}/${groupCount}: ${progress.message}`
+            : `Đang transcode audio chunk cục bộ ${index + 1}/${groupCount}`
         });
       }, {
         jobId: String(message?.jobId || ""),
@@ -777,11 +777,11 @@
     }
 
     function describeLocalMediaExtractionError(error) {
-      const message = error?.message || String(error || "未知错误");
-      if (/本地媒体/.test(message)) {
+      const message = error?.message || String(error || "Lỗi không xác định");
+      if (/media cục bộ|本地媒体/.test(message)) {
         return error;
       }
-      return new Error(`本地媒体音轨分片抽取失败：${message}`);
+      return new Error(`Trích xuất chunk track audio cục bộ thất bại: ${message}`);
     }
 
     return {

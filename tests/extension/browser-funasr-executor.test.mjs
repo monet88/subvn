@@ -130,7 +130,7 @@ test("FunASR submit response survives lost local acknowledgement and owner takeo
     }
     if (url === "https://result.example/task-1.json") {
       calls.result += 1;
-      return new Response(JSON.stringify({ transcripts: [{ sentences: [{ begin_time: 0, end_time: 1000, text: "完成" }] }] }), {
+      return new Response(JSON.stringify({ transcripts: [{ sentences: [{ begin_time: 0, end_time: 1000, text: "done" }] }] }), {
         status: 200, headers: { "content-type": "application/json" }
       });
     }
@@ -148,7 +148,7 @@ test("FunASR submit response survives lost local acknowledgement and owner takeo
   });
   assert.equal(takeover.applied, true);
   const restored = await h.executor(input({ executionOwnerId: "owner-b", executionEpoch: 2 }));
-  assert.equal(restored.segments[0].text, "完成");
+  assert.equal(restored.segments[0].text, "done");
   assert.equal(restored.remoteTaskId, "task-1");
   assert.deepEqual(calls, { submit: 1, poll: 1, result: 1 });
   assert.equal(h.uploads(), 1);

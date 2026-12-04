@@ -37,3 +37,6 @@ node_modules/
 # OS noise
 .DS_Store
 Thumbs.db
+
+# Throwaway experiments (same convention as tut-tools root)
+scratch/

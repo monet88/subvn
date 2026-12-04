@@ -118,7 +118,8 @@ const chrome = {
       }
     },
     unregisterContentScripts: async ({ ids }) => {
-      registeredContentScripts.length = registeredContentScripts.filter(script => !ids.includes(script.id)).length;
+      const remaining = registeredContentScripts.filter(script => !ids.includes(script.id));
+      registeredContentScripts.splice(0, registeredContentScripts.length, ...remaining);
     }
   },
   declarativeNetRequest: {
@@ -297,7 +298,12 @@ const source = fs.readFileSync(new URL("../../extension/src/background/service-w
   .replace('import { FuguangMediaHeaderRules } from "./media-header-rules.js";\n', "")
   .replace('import { FuguangShortVideoMediaAdapter } from "./site-adapters/short-video-media-adapter.js";\n', "")
   .replace('import { FuguangJobContract } from "../shared/job-contract.js";\n', "")
-  .replace('import { FuguangTaskRuntimeProtocol } from "../shared/task-runtime-protocol.js";\n', "");
+  .replace('import { FuguangTaskRuntimeProtocol } from "../shared/task-runtime-protocol.js";\n', "")
+  .replace('import { FuguangMseTapCollector } from "./mse-tap-collector.js";\n', "");
+const mseTapCollectorSource = fs.readFileSync(new URL("../../extension/src/background/mse-tap-collector.js", import.meta.url), "utf8")
+  .replace("export const FuguangMseTapCollector =", "var FuguangMseTapCollector =");
+vm.runInContext(mseTapCollectorSource, context, { filename: "mse-tap-collector.js" });
+Object.assign(context, context.FuguangMseTapCollector);
 
 vm.runInContext(languageSource, context, { filename: "browser-language.js" });
 Object.assign(context, context.FuguangBrowserLanguage);
@@ -424,7 +430,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   }, [], { asr: {}, translation: {}, targetLanguage: "" });
   assert.equal(newlyInterrupted.job.status, "interrupted");
   assert.ok(newlyInterrupted.job.updatedAt > expiredAt, "a real running-to-interrupted transition must refresh updatedAt once");
-  assert.match(newlyInterrupted.job.error, /浏览器后台重启中断了任务/);
+  assert.match(newlyInterrupted.job.error, /Service Worker khởi động lại làm gián đoạn tác vụ/);
   const recoveryFailure = context.recoverBrowserJobRecord({
     id: "recovery-error-job",
     runToken: "recovery-error-run",
@@ -683,8 +689,8 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
     }
     assert.ok(requestSignal, "the request reached fetch");
     assert.equal(requestSignal.aborted, false);
-    controller.abort(new Error("任务已停止。"));
-    await assert.rejects(request, error => error?.name === "AbortError" && /任务已停止/.test(error.message));
+    controller.abort(new Error("Tác vụ đã dừng。"));
+    await assert.rejects(request, error => error?.name === "AbortError" && /Tác vụ đã dừng/.test(error.message));
     assert.equal(requestSignal.aborted, true);
   } finally {
     context.fetch = originalFetch;
@@ -978,7 +984,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
         status: "running",
         chunksTotal: 1,
         chunksDone: 1,
-        chunkStatuses: [{ index: 0, stage: "completed", status: "完成", sourceCount: 1, translatedCount: 1 }]
+        chunkStatuses: [{ index: 0, stage: "completed", status: "done", sourceCount: 1, translatedCount: 1 }]
       }
     }
   };
@@ -1243,7 +1249,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
       translation: {
         status: "completed",
         targetLanguage: "zh-CN",
-        chunkStatuses: [{ index: 0, stage: "completed", status: "完成", sourceCount: 1, translatedCount: 1 }]
+        chunkStatuses: [{ index: 0, stage: "completed", status: "done", sourceCount: 1, translatedCount: 1 }]
       }
     }
   };
@@ -1540,7 +1546,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
         status: "running",
         chunksTotal: 1,
         chunksDone: 1,
-        chunkStatuses: [{ index: 0, stage: "completed", status: "完成", sourceCount: 1, translatedCount: 1 }]
+        chunkStatuses: [{ index: 0, stage: "completed", status: "done", sourceCount: 1, translatedCount: 1 }]
       }
     }
   };
@@ -2128,7 +2134,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
       entryType: "translation-group",
       index: 0,
       stage: "asr",
-      status: "识别",
+      status: "asr",
       sourceSegments: [],
       translatedSegments: []
     },
@@ -2372,7 +2378,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
     });
     record.audioChunks.find(chunk => chunk.index === 1).asrCompleted = true;
     record.job.translation.chunkStatuses[1] = {
-      index: 1, stage: "failed", status: "失败", asrFailures: 1, error: "remote task definitively failed"
+      index: 1, stage: "failed", status: "failed", asrFailures: 1, error: "remote task definitively failed"
     };
     const originalRunToken = record.runToken;
     context.startBrowserJobInOffscreen = async (_record, options) => {
@@ -2456,7 +2462,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
       context.preventFunAsrSubmitWhileRemoteCancellationUnresolvedForTabPage(
         783, pageUrl, null, modelConfig, mediaA
       ),
-      /远端 FunASR.*确认/,
+      /FunASR từ xa.*xác nhận/,
       "an unresolved cancellation for the same media lineage must still prevent a duplicate submit"
     );
     await assert.doesNotReject(
@@ -2493,7 +2499,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
         modelConfig,
         mediaA
       ),
-      /远端 FunASR.*确认/,
+      /FunASR từ xa.*xác nhận/,
       "the current in-memory cancellation must still block the same selected media lineage"
     );
     vm.runInContext("browserPreloadJobs.delete('fun-cancel-media-a')", context);
@@ -2505,7 +2511,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
         modelConfig,
         mediaB
       ),
-      /远端 FunASR.*确认/,
+      /FunASR từ xa.*xác nhận/,
       "the explicit current cancelled run remains authoritative even when historical ledgers lack lineage"
     );
   } finally {
@@ -2552,7 +2558,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   try {
     await assert.rejects(
       context.preventFunAsrSubmitWhileRemoteCancellationUnresolved(pendingJob, modelConfig),
-      /远端 FunASR.*确认/
+      /FunASR từ xa.*xác nhận/
     );
     assert.equal(taskRuntimeSent.filter(message => message.type === "FUGUANG_TASK_RUNTIME_CANCEL_JOB").length,
       cancelCommandsBefore + 1, "a blocked restart should recheck the existing remote task instead of submitting another ASR task");
@@ -2618,7 +2624,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
       context.preventFunAsrSubmitWhileRemoteCancellationUnresolvedForTabPage(
         782, pageUrl, null, modelConfig, cancelledMedia
       ),
-      /远端 FunASR.*确认/,
+      /FunASR từ xa.*xác nhận/,
       "a page refresh must not bypass an unresolved cancellation from its durable ledger"
     );
     await context.preventFunAsrSubmitWhileRemoteCancellationUnresolvedForTabPage(
@@ -2651,7 +2657,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
         { id: "fun-cancel-read-failure", runToken: "run-cancel-read-failure", pipeline: "funasr", cancelRequested: true },
         { asr: { providerType: "dashscope_funasr", baseUrl: "https://dashscope.example/api/v1", model: "fun-asr", apiKey: "test" } }
       ),
-      /无法核对上一次 FunASR/
+      /Không đối chiếu được trạng thái tác vụ FunASR từ xa trước đó/
     );
     assert.equal(
       (await context.browserFunAsrRemoteCancellationSummary("fun-cancel-read-failure", "run-cancel-read-failure")).status,
@@ -2739,7 +2745,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
     record.audioChunks = [{ index: 0, start: 0, end: 30, duration: 30, coreStart: 0, coreEnd: 30, file: { name: "chunk-0.mp3", mime: "audio/mpeg", cacheUrl } }];
     record.sourceSegmentsByChunk.set(0, [{ start: 1, end: 2, text: "source", chunkIndex: 0, segmentIndex: 0 }]);
     record.translatedSegmentsByChunk.set(0, [{ start: 1, end: 2, text: "译文", chunkIndex: 0, segmentIndex: 0 }]);
-    record.job.translation.chunkStatuses[0] = { index: 0, stage: "completed", status: "完成", sourceCount: 1, translatedCount: 1, updatedAt: Date.now() };
+    record.job.translation.chunkStatuses[0] = { index: 0, stage: "completed", status: "done", sourceCount: 1, translatedCount: 1, updatedAt: Date.now() };
     record.job.translation.chunksTotal = 1;
     context.publishBrowserPreloadJob(record);
     await context.flushBrowserJobMirror(started.job.id);
@@ -2924,7 +2930,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
     localStorageState.asrProfiles.find(profile => profile.id === "asr-a").model = "asr-a-modified";
     await assert.rejects(
       context.getModelConfig(originalConfig.executionSpec),
-      /模型配置已被修改/,
+      /Model config dùng khi khởi động tác vụ đã bị thay đổi/,
       "recovery must interrupt instead of silently using a modified profile"
     );
   } finally {
@@ -3021,7 +3027,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
       workType: "asr"
     });
     assert.equal(missingOpenAiModel.accepted, false);
-    assert.match(missingOpenAiModel.error, /配置无法恢复/);
+    assert.match(missingOpenAiModel.error, /khôi phục được cấu hình/);
     record.modelConfig.asr = {
       providerType: "xai",
       baseUrl: "https://api.x.ai/v1",
@@ -3427,7 +3433,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
     const conflictOriginalBeginAttempt = vm.runInContext("browserJobStore.beginAttempt", context);
     vm.runInContext("browserJobStore.beginAttempt = async () => ({ applied: false, reason: 'run-token-conflict' })", context);
     try {
-      await assert.rejects(context.beginBrowserJobAttempt(record, "retrying"), /另一个运行实例接管/);
+      await assert.rejects(context.beginBrowserJobAttempt(record, "retrying"), /tiến trình chạy khác tiếp quản/);
       assert.equal(record.preserveExistingOnCancel, false, "a rejected attempt must restore the record retry-cancel marker");
       assert.equal(record.job.preserveExistingOnCancel, false, "a rejected attempt must restore the durable retry-cancel marker");
     } finally {
@@ -3639,7 +3645,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
         ffmpegInput: { type: "hls", url: "https://evil.example.test/audio.m3u8" }
       }
     }),
-    /后台校验/
+    /xác minh nền/
   );
 
   const crossOrigin = context.resolveAudioSourceExecutionCandidate({
@@ -3706,7 +3712,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
         }
       }
     }),
-    /后台校验/
+    /xác minh nền/
   );
 }
 
@@ -3829,7 +3835,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
     assert.equal(record.audioChunks.length, 2, "media extraction must still complete and retain retryable audio");
     assert.equal(record.job.extract.status, "completed");
     assert.equal(record.job.status, "interrupted");
-    assert.match(record.job.error, /后台识别暂时不可用/);
+    assert.match(record.job.error, /tạm thời không khả dụng/);
     assert.equal(/offscreen|durable/i.test(record.job.error), false, "user-facing recovery errors must not expose executor internals");
     assert.equal(record.job.translation.chunksTotal, 2);
     assert.equal(record.job.translation.status, "interrupted");
@@ -5052,7 +5058,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   }));
   assert.throws(() => context.validateBrowserPreloadModelConfig({
     asr: { providerType: "openai", baseUrl: "https://asr.test/v1", apiKey: "test" }
-  }), /模型名称/);
+  }), /tên model/);
 }
 
 {
@@ -5132,7 +5138,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
   assert.equal(
     await context.enqueueBrowserMediaExtraction(async () => "recovered"),
     "recovered",
-    "单次媒体提取失败后不能阻塞后续任务"
+    "单次媒体Trích xuất FFmpeg thất bại后不能阻塞后续任务"
   );
 }
 
@@ -5155,7 +5161,7 @@ assert.equal(context.browserTranslationProviderConcurrency({ modelConfig: { work
       job: { id: "job-cancelled-before-extraction", status: "cancelled" }
     });
     assert.equal(Object.keys(cancelledResult).length, 0);
-    assert.equal(offscreenMessage, null, "排队期间取消的任务不得再启动 offscreen 媒体提取");
+    assert.equal(offscreenMessage, null, "queued期间取消的任务不得再启动 offscreen 媒体提取");
 
     const result = await context.extractCandidateAudioInBrowser({
       tabId: 9,
@@ -5303,7 +5309,7 @@ async function assertRerunRequiresCompleteDurableAudioMembership(pipeline, compl
     ? [0, 1].map(index => ({
         index,
         stage: "completed",
-        status: "完成",
+        status: "done",
         sourceCount: 1,
         translatedCount: 1,
         expectedAudioChunkIndexes: [index],
@@ -5312,7 +5318,7 @@ async function assertRerunRequiresCompleteDurableAudioMembership(pipeline, compl
     : [{
         index: 0,
         stage: "completed",
-        status: "完成",
+        status: "done",
         sourceCount: 1,
         translatedCount: 1,
         expectedAudioChunkIndexes: [0, 1],
@@ -5388,7 +5394,7 @@ async function assertRerunRequiresCompleteDurableAudioMembership(pipeline, compl
     } else {
       await assert.rejects(
         () => context.rerunBrowserAsrFromAudio(record),
-        /没有完整保留要重新识别的音频/
+        /không giữ (?:đầy đủ (?:đoạn|nhóm) audio cần nhận dạng (?:lại|tiếp)|lại đoạn audio nào để nhận dạng tiếp)/
       );
       assert.equal(record.runToken, stateBefore.runToken);
       assert.equal(record.job.runToken, stateBefore.runToken);
@@ -5466,7 +5472,7 @@ async function assertMixedRetryKeepsQueuedDurableGroup(pipeline, queuedAudioAvai
           {
             index: 0,
             stage: "failed",
-            status: "失败",
+            status: "failed",
             sourceCount: 1,
             translatedCount: 0,
             translationFailures: 1,
@@ -5477,7 +5483,7 @@ async function assertMixedRetryKeepsQueuedDurableGroup(pipeline, queuedAudioAvai
           {
             index: 1,
             stage: "queued",
-            status: "排队",
+            status: "queued",
             sourceCount: 0,
             translatedCount: 0,
             asrFailures: 0,
@@ -5516,7 +5522,7 @@ async function assertMixedRetryKeepsQueuedDurableGroup(pipeline, queuedAudioAvai
         () => funAsr
           ? context.retryBrowserFunAsrFailedPreload(record)
           : context.retryBrowserFailedPreload(record),
-        /没有保留可继续识别的音频/
+        /không giữ (?:đầy đủ (?:đoạn|nhóm) audio cần nhận dạng (?:lại|tiếp)|lại đoạn audio nào để nhận dạng tiếp)/
       );
       assert.equal(record.runToken, originalRunToken);
       assert.equal(record.job.status, "interrupted");
@@ -5585,7 +5591,7 @@ await assertMixedRetryKeepsQueuedDurableGroup("funasr", true);
         chunkStatuses: [{
           index: 0,
           stage: "failed",
-          status: "失败",
+          status: "failed",
           sourceCount: 1,
           translatedCount: 1,
           asrFailures: 1,
@@ -5610,7 +5616,7 @@ await assertMixedRetryKeepsQueuedDurableGroup("funasr", true);
   try {
     await assert.rejects(
       () => context.retryBrowserFailedPreload(record),
-      /没有保留可继续识别的音频/
+      /không giữ (?:đầy đủ (?:đoạn|nhóm) audio cần nhận dạng (?:lại|tiếp)|lại đoạn audio nào để nhận dạng tiếp)/
     );
     assert.equal(record.runToken, runToken);
     assert.equal(record.job.status, "interrupted");
@@ -5650,7 +5656,7 @@ await assertMixedRetryKeepsQueuedDurableGroup("funasr", true);
         chunkStatuses: [{
           index: 0,
           stage: "failed",
-          status: "失败",
+          status: "failed",
           sourceCount: 1,
           translatedCount: 0,
           translationFailures: 1,
@@ -5741,7 +5747,7 @@ function createAtomicAsrAttemptRecord(id) {
         chunkStatuses: [{
           index: 0,
           stage: "completed",
-          status: "完成",
+          status: "done",
           sourceCount: 1,
           translatedCount: 1,
           expectedAudioChunkIndexes: [0],
@@ -5811,7 +5817,7 @@ function createAtomicAsrAttemptRecord(id) {
   try {
     await assert.rejects(
       () => context.beginBrowserJobAttempt(record, "retrying", { asrIndexes: [0] }),
-      /另一个运行实例接管/
+      /tiến trình chạy khác tiếp quản/
     );
     assert.equal(record.runToken, before.runToken);
     assert.deepEqual(record.job, before.job);
@@ -5862,7 +5868,7 @@ function createAtomicAsrAttemptRecord(id) {
         chunkStatuses: [{
           index: 0,
           stage: "queued",
-          status: "排队",
+          status: "queued",
           sourceCount: 0,
           translatedCount: 0,
           expectedAudioChunkIndexes: [0],
@@ -5891,7 +5897,7 @@ function createAtomicAsrAttemptRecord(id) {
     });
     assert.equal(finalized.interrupted, true);
     assert.equal(finalized.terminal, true);
-    assert.match(finalized.error, /音频分段不完整/);
+    assert.match(finalized.error, /Đoạn audio cần nhận dạng tiếp bị thiếu/);
     assert.equal(record.job.status, "interrupted");
     assert.equal(record.job.translation.chunkStatuses[0].stage, "queued");
     assert.equal(record.job.translation.chunkStatuses[0].asrRequired, true);
@@ -6025,7 +6031,7 @@ function createAtomicAsrAttemptRecord(id) {
         },
         { providerType: "xai", baseUrl: "https://api.x.ai/v1", apiKey: "test", timeoutMs: 1000 }
       ),
-      /xAI.*word.*时间戳|word.*时间戳.*xAI/
+      /xAI.*timestamp cấp word|timestamp cấp word.*xAI/
     );
   } finally {
     context.fetch = originalFetch;
@@ -6209,10 +6215,10 @@ function createAtomicAsrAttemptRecord(id) {
 
   assert.throws(() => context.normalizeAsrSegments({
     words: [{ word: "hello without timestamp" }]
-  }, 0, 30), /时间戳/);
+  }, 0, 30), /timestamp/);
   assert.throws(() => context.normalizeAsrSegments({
     text: "text only without timestamp"
-  }, 0, 30), /时间戳/);
+  }, 0, 30), /timestamp/);
 
   const ownedBoundarySegments = context.filterAsrSegmentsByChunkOwnership([
     { start: 28.2, end: 30.2, text: "跨界句" },
@@ -6710,7 +6716,7 @@ function createAtomicAsrAttemptRecord(id) {
         vadFilter: "off"
       }
     ),
-    /ASR 音频格式校验失败/
+    /Xác minh định dạng audio ASR thất bại/
   );
   assert.equal(postCount, 0);
   context.fetch = originalFetch;
@@ -6786,7 +6792,7 @@ function createAtomicAsrAttemptRecord(id) {
         vadFilter: "off"
       }
     ),
-    /ASR 音频格式校验失败/
+    /Xác minh định dạng audio ASR thất bại/
   );
   assert.equal(postCount, 0);
   context.fetch = originalFetch;
@@ -7239,7 +7245,7 @@ function createAtomicAsrAttemptRecord(id) {
       "zh-CN",
       {}
     ),
-    /自动拆分/
+    /tách tới từng câu/
   );
   assert.ok(calls <= 8, `automatic split retry used ${calls} LLM calls`);
   context.fetch = originalFetch;
@@ -7695,7 +7701,7 @@ function createAtomicAsrAttemptRecord(id) {
       "zh-CN",
       {}
     ),
-    /没有得到可用译文/
+    /không có bản dịch dùng được/
   );
   assert.ok(calls <= 120, `60-line binary split fallback repeated requests unexpectedly: ${calls} LLM calls`);
   context.fetch = originalFetch;
@@ -7803,7 +7809,7 @@ function createAtomicAsrAttemptRecord(id) {
       "zh-CN",
       {}
     ),
-    /没有得到可用译文/
+    /không có bản dịch dùng được/
   );
   assert.ok(calls <= 121, `response_format fallback repeated HTTP requests unexpectedly: ${calls} calls`);
   context.fetch = originalFetch;
@@ -7829,7 +7835,7 @@ function createAtomicAsrAttemptRecord(id) {
       "zh-CN",
       {}
     ),
-    /空译文/
+    /Bản dịch trống/
   );
   context.fetch = originalFetch;
 }
@@ -7854,7 +7860,7 @@ function createAtomicAsrAttemptRecord(id) {
       "zh-CN",
       {}
     ),
-    /索引/
+    /chỉ mục/
   );
   context.fetch = originalFetch;
 }
@@ -8193,13 +8199,13 @@ function add(tabId, candidate) {
     readySeconds: 180,
     internalChunksDone: 1,
     internalChunksTotal: 4,
-    message: "已生成 1/4 个内部媒体切片"
+    message: "已生成 1/4 个media slice nội bộ"
   });
   assert.equal(record.job.extract.progress, 25);
   assert.equal(record.job.extract.readySeconds, 180);
   assert.equal(record.job.extract.internalChunksDone, 1);
   assert.equal(record.job.extract.internalChunksTotal, 4);
-  assert.equal(record.job.extract.message, "已生成 1/4 个内部媒体切片");
+  assert.equal(record.job.extract.message, "已生成 1/4 个media slice nội bộ");
   assert.equal(record.job.progress.extraction.readySeconds, 180);
 
   context.applyBrowserExtractionProgress(record, {
@@ -8261,12 +8267,12 @@ function add(tabId, candidate) {
     startedAt: Date.now() - 1000,
     tabId: 701
   };
-  context.updateChunkStatus(record, 0, { stage: "asr", status: "识别" });
+  context.updateChunkStatus(record, 0, { stage: "asr", status: "asr" });
   assert.equal(typeof record.job.translation.chunkStatuses[0].stageStartedAt, "number");
   record.job.translation.chunkStatuses[0].stageStartedAt = 1;
-  context.updateChunkStatus(record, 0, { stage: "asr", status: "识别", message: "仍在识别" });
+  context.updateChunkStatus(record, 0, { stage: "asr", status: "asr", message: "仍在识别" });
   assert.equal(record.job.translation.chunkStatuses[0].stageStartedAt, 1);
-  context.updateChunkStatus(record, 0, { stage: "translation", status: "翻译" });
+  context.updateChunkStatus(record, 0, { stage: "translation", status: "translating" });
   assert.equal(record.job.translation.chunkStatuses[0].stageStartedAt > 1, true);
 }
 
@@ -8526,7 +8532,7 @@ function add(tabId, candidate) {
   assert.equal(candidates.length, 1);
   assert.equal(candidates[0].url, "https://cdn.example.test/path/360p/video.m3u8");
   assert.equal(candidates[0].hiddenCount, 2);
-  assert.match(candidates[0].selectionReason, /选择较轻的流/);
+  assert.match(candidates[0].selectionReason, /chọn stream nhẹ hơn/);
   assert.equal(candidates[0].variants.some(variant => variant.url.includes("/1080p/")), true);
 }
 
@@ -9503,7 +9509,7 @@ function add(tabId, candidate) {
   assert.equal(chunks.length, 0);
   assert.match(
     context.createNoBrowserAudioChunksError({ sourceType: "direct", duration: 120, chunks: [] }).message,
-    /没有返回可处理的音频切片/
+    /không trả về audio slice nào xử lý được/
   );
 }
 
@@ -9612,7 +9618,7 @@ function add(tabId, candidate) {
   try {
     await assert.rejects(
       context.clearBrowserSubtitleStateForJob(record),
-      /未能持久化清除状态/
+      /chưa lưu được trạng thái xoá/
     );
     const durable = await vm.runInContext("browserJobStore.getJob('browser-clear-persist-failure')", context);
     assert.notEqual(durable.subtitleCleared, true, "a failed mirror must not be reported as a durable clear");
@@ -9689,7 +9695,7 @@ function add(tabId, candidate) {
         segmentCount: 1,
         sourceSegments: 1,
         translatedSegments: 1,
-        chunkStatuses: [{ index: 0, stage: "completed", status: "完成", sourceCount: 1, translatedCount: 1 }]
+        chunkStatuses: [{ index: 0, stage: "completed", status: "done", sourceCount: 1, translatedCount: 1 }]
       }
     }
   };
@@ -9994,7 +10000,7 @@ function add(tabId, candidate) {
   vm.runInContext("browserPreloadJobs.set(rerunMissingCacheRecord.job.id, rerunMissingCacheRecord)", context);
   await vm.runInContext("browserJobStore.putSnapshot(createBrowserJobLedgerSnapshot(rerunMissingCacheRecord))", context);
   try {
-    await assert.rejects(() => context.rerunBrowserAsrFromAudio(record), /音频缓存已清除|没有可复用的音频缓存/);
+    await assert.rejects(() => context.rerunBrowserAsrFromAudio(record), /Cache audio của tác vụ đã bị xoá|Không có cache audio nào dùng lại được/);
     assert.equal(record.runToken, runToken, "cache verification must fail before beginBrowserJobAttempt changes the run token");
     assert.equal(record.sourceSegmentsByChunk.get(0)[0].text, "keep old source", "preflight failure must not clear the old ASR result");
     assert.equal(record.translatedSegmentsByChunk.get(0)[0].text, "保留旧译文", "preflight failure must not clear the old translation");
@@ -10031,7 +10037,7 @@ function add(tabId, candidate) {
           source: [{ start: 1, end: 2, text: "old source", chunkIndex: 0, segmentIndex: 0 }],
           translated: [{ start: 1, end: 2, text: "old translation", chunkIndex: 0, segmentIndex: 0 }]
         },
-        chunkStatuses: [{ index: 0, stage: "completed", status: "完成", attempts: 1, sourceCount: 1, translatedCount: 1 }],
+        chunkStatuses: [{ index: 0, stage: "completed", status: "done", attempts: 1, sourceCount: 1, translatedCount: 1 }],
         chunksTotal: 1,
         chunksDone: 1,
         chunksFailed: 0,
@@ -10133,7 +10139,7 @@ function add(tabId, candidate) {
           source: [{ start: 1, end: 2, text: "old funasr source", chunkIndex: 0, segmentIndex: 0 }],
           translated: [{ start: 1, end: 2, text: "old funasr translation", chunkIndex: 0, segmentIndex: 0 }]
         },
-        chunkStatuses: [{ index: 0, stage: "completed", status: "完成", attempts: 1, sourceCount: 1, translatedCount: 1 }],
+        chunkStatuses: [{ index: 0, stage: "completed", status: "done", attempts: 1, sourceCount: 1, translatedCount: 1 }],
         chunksTotal: 1,
         chunksDone: 1,
         chunksFailed: 0,
@@ -10256,7 +10262,7 @@ async function assertInterruptedRerunContinuesWithAsr(pipeline) {
       translation: {
         status: "completed",
         vttText: `WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nold ${suffix} translation\n`,
-        chunkStatuses: [{ index: 0, stage: "completed", status: "完成", sourceCount: 1, translatedCount: 1 }],
+        chunkStatuses: [{ index: 0, stage: "completed", status: "done", sourceCount: 1, translatedCount: 1 }],
         chunksTotal: 1,
         chunksDone: 1,
         chunksFailed: 0
@@ -10289,7 +10295,7 @@ async function assertInterruptedRerunContinuesWithAsr(pipeline) {
   try {
     await assert.rejects(
       () => context.rerunBrowserAsrFromAudio(record, [0]),
-      /后台翻译暂时不可用/
+      /tạm thời không khả dụng/
     );
     assert.equal(record.job.status, "interrupted");
     assert.equal(record.audioChunks[0].asrCompleted, false);
@@ -10381,7 +10387,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
   assert.equal(record.browserAsrQueue.items.length, 1);
   assert.throws(
     () => context.assertBrowserAsrChunkCanUpload(record.audioChunks[0]),
-    /不能直接字节拼接/
+    /không nối byte trực tiếp/
   );
 }
 
@@ -10576,7 +10582,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
         bytes: (25 * 1024 * 1024) + 1
       }
     }),
-    /识别音频分段过大/
+    /Đoạn audio nhận dạng quá lớn/
   );
 }
 
@@ -10981,8 +10987,8 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
       extract: { status: "completed", progress: 100 },
       translation: {
         chunkStatuses: [
-          { index: 0, stage: "failed", status: "失败", attempts: 1, asrFailures: 1, error: "识别失败", expectedAudioChunkIndexes: [0] },
-          { index: 1, stage: "failed", status: "失败", attempts: 1, asrFailures: 1, error: "识别失败", expectedAudioChunkIndexes: [1] }
+          { index: 0, stage: "failed", status: "failed", attempts: 1, asrFailures: 1, error: "识别失败", expectedAudioChunkIndexes: [0] },
+          { index: 1, stage: "failed", status: "failed", attempts: 1, asrFailures: 1, error: "识别失败", expectedAudioChunkIndexes: [1] }
         ],
         chunksTotal: 2,
         chunksDone: 2,
@@ -11005,7 +11011,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
   try {
     await assert.rejects(
       () => context.retryBrowserFunAsrFailedPreload(record, [0, 1]),
-      /没有保留可继续识别的音频分段（2）/
+      /không giữ (?:lại đoạn audio nào để|đầy đủ đoạn audio cần) nhận dạng tiếp/
     );
     assert.equal(record.runToken, originalRunToken);
     assert.equal(record.job.runToken, originalRunToken);
@@ -11050,11 +11056,11 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
   const result = context.finalizeBrowserCompletionState(record);
 
   assert.equal(result.failed, 0);
-  assert.match(result.coverageWarning, /字幕只覆盖到/);
+  assert.match(result.coverageWarning, /Phụ đề chỉ phủ đến/);
   assert.equal(record.job.status, "completed");
   assert.equal(record.job.stage, "completed_with_warnings");
   assert.equal(record.job.translation.status, "completed_with_warnings");
-  assert.match(record.job.error, /预计/);
+  assert.match(record.job.error, /dự kiến/);
 }
 
 {
@@ -11121,11 +11127,11 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
   const result = context.finalizeBrowserCompletionState(record);
 
   assert.equal(result.failed, 0);
-  assert.match(result.coverageWarning, /没有生成可显示字幕/);
+  assert.match(result.coverageWarning, /Không tạo được phụ đề để hiển thị/);
   assert.equal(record.job.status, "completed");
   assert.equal(record.job.stage, "completed_with_warnings");
   assert.equal(record.job.translation.status, "completed_with_warnings");
-  assert.match(record.job.error, /没有生成可显示字幕/);
+  assert.match(record.job.error, /Không tạo được phụ đề để hiển thị/);
 }
 
 {
@@ -11742,7 +11748,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
   assert.deepEqual(JSON.parse(JSON.stringify(record.translatedSegmentsByChunk.get(0))), []);
   assert.deepEqual(JSON.parse(JSON.stringify(record.job.translation.transcript.translated)), []);
   assert.equal(record.job.translation.transcript.source[0].text, "hello");
-  assert.match(record.job.translation.chunkStatuses[0].error, /翻译失败/);
+  assert.match(record.job.translation.chunkStatuses[0].error, /Dịch thất bại, đã giữ lời gốc để thử lại/);
   context.translateBrowserSegments = originalTranslate;
   context.attachBrowserJobVttIfReady = originalAttachBrowserJobVttIfReady;
 }
@@ -11757,11 +11763,11 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
     "an unbranded provider AbortError with a live job signal is a failure"
   );
   assert.equal(
-    context.isBrowserAbortError(context.browserAbortError(new Error("任务已停止。")), liveController.signal),
+    context.isBrowserAbortError(context.browserAbortError(new Error("Tác vụ đã dừng。")), liveController.signal),
     true,
     "project-created abort errors remain authoritative"
   );
-  liveController.abort(new Error("任务已停止。"));
+  liveController.abort(new Error("Tác vụ đã dừng。"));
   assert.equal(
     context.isBrowserAbortError(new Error("unrelated provider failure"), liveController.signal),
     true,
@@ -11900,7 +11906,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
   assert.equal(record.job.translation.transcript.translated.some(segment => segment.text === "bad"), false);
   assert.match(record.job.translation.vttText, /bad/);
   assert.equal(record.job.translation.chunkStatuses[0].stage, "completed_with_warnings");
-  assert.match(record.job.translation.chunkStatuses[0].error, /部分句子翻译失败/);
+  assert.match(record.job.translation.chunkStatuses[0].error, /Một số câu dịch thất bại/);
   context.fetch = originalFetch;
   context.attachBrowserJobVttIfReady = originalAttachBrowserJobVttIfReady;
 }
@@ -11928,11 +11934,11 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
         chunkStatuses: [{
           index: 0,
           stage: "failed",
-          status: "失败",
+          status: "failed",
           attempts: 1,
           sourceCount: 1,
           translatedCount: 1,
-          error: "翻译失败"
+          error: "Dịch thất bại"
         }],
         chunksTotal: 1,
         chunksDone: 0,
@@ -11994,11 +12000,11 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
         chunkStatuses: [{
           index: 0,
           stage: "failed",
-          status: "失败",
+          status: "failed",
           attempts: 1,
           sourceCount: 1,
           translatedCount: 1,
-          error: "翻译失败"
+          error: "Dịch thất bại"
         }],
         chunksTotal: 1,
         chunksDone: 1,
@@ -12059,11 +12065,11 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
         chunkStatuses: [{
           index: 0,
           stage: "failed",
-          status: "失败",
+          status: "failed",
           attempts: 1,
           sourceCount: 1,
           translatedCount: 0,
-          error: "翻译失败"
+          error: "Dịch thất bại"
         }],
         chunksTotal: 1,
         chunksDone: 1,
@@ -12131,11 +12137,11 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
         chunkStatuses: [{
           index: 0,
           stage: "failed",
-          status: "失败",
+          status: "failed",
           attempts: 1,
           sourceCount: 1,
           translatedCount: 1,
-          error: "翻译失败"
+          error: "Dịch thất bại"
         }],
         chunksTotal: 1,
         chunksDone: 1,
@@ -12206,7 +12212,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
       stage: "completed_with_warnings",
       extract: { elapsedSeconds: 1 },
       translation: {
-        chunkStatuses: [{ index: 0, stage: "failed", status: "失败", attempts: 1, sourceCount: 1, translatedCount: 0 }],
+        chunkStatuses: [{ index: 0, stage: "failed", status: "failed", attempts: 1, sourceCount: 1, translatedCount: 0 }],
         chunksTotal: 1,
         chunksDone: 1,
         chunksFailed: 1,
@@ -12355,7 +12361,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
         { start: 1, end: 2, text: "old English" }
       ]
     }, { title: "Translated-only cache" }),
-    /没有可复用的 ASR 原文/
+    /không có lời gốc ASR nào dùng lại được/
   );
 }
 
@@ -12383,8 +12389,8 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
       extract: { elapsedSeconds: 1 },
       translation: {
         chunkStatuses: [
-          { index: 0, stage: "queued", status: "排队", attempts: 0 },
-          { index: 1, stage: "queued", status: "排队", attempts: 0 }
+          { index: 0, stage: "queued", status: "queued", attempts: 0 },
+          { index: 1, stage: "queued", status: "queued", attempts: 0 }
         ],
         chunksTotal: 2,
         chunksDone: 0,
@@ -12448,7 +12454,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
       stage: "completed_with_warnings",
       extract: { elapsedSeconds: 1 },
       translation: {
-        chunkStatuses: [{ index: 0, stage: "failed", status: "失败", attempts: 1, error: "old" }],
+        chunkStatuses: [{ index: 0, stage: "failed", status: "failed", attempts: 1, error: "old" }],
         chunksTotal: 1,
         chunksDone: 1,
         chunksFailed: 1,
@@ -12497,7 +12503,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
   };
   assert.equal(
     context.browserFailureSummary(record),
-    "有 2 个识别分段失败，没有可显示的原文；请检查 ASR 服务后重试。"
+    "Có 2 đoạn ASR lỗi, không có lời gốc để hiển thị; hãy kiểm tra dịch vụ ASR rồi thử lại."
   );
 }
 
@@ -14945,7 +14951,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
       },
       { onDiagnostics: diagnostics => { postprocessDiagnostics = diagnostics; } }
     ),
-    /时间戳/
+    /timestamp/
   );
   assert.equal(Boolean(postprocessDiagnostics), true);
   assert.equal(postprocessDiagnostics.error.stage, "postprocess");
@@ -14970,7 +14976,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
       ),
       new Promise((_, reject) => setTimeout(() => reject(new Error("ASR timeout did not trigger")), 80))
     ]),
-    /ASR 请求超时/
+    /quá hạn/
   );
   context.fetch = originalFetch;
 }
@@ -15143,7 +15149,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
       ),
       new Promise((_, reject) => setTimeout(() => reject(new Error("translation timeout did not trigger")), 80))
     ]),
-    /翻译模型请求超时/
+    /Yêu cầu model dịch quá hạn/
   );
   context.requestOpenAiCompatibleChat = originalRequest;
 }
@@ -15472,7 +15478,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
   assert.equal(ambiguous.recoveryBlocked, true, "an in-flight paid translation must not be replayed automatically");
   assert.equal(ambiguous.job.status, "interrupted");
   assert.equal(ambiguous.browserTranslationQueue.items.length, 0);
-  assert.match(ambiguous.job.error, /避免重复计费/);
+  assert.match(ambiguous.job.error, /tránh tính phí trùng/);
 
   const durableOffscreenEntries = entries.map(entry => entry.entryType === "translation-group"
     ? { ...entry, stage: "translation", translationExecutionMode: "offscreen-durable-v1" }
@@ -15492,7 +15498,7 @@ await assertInterruptedRerunContinuesWithAsr("funasr");
   assert.equal(asrInflight.recoveryBlocked, true, "an in-flight paid ASR request must not be replayed automatically");
   assert.equal(asrInflight.job.status, "interrupted");
   assert.equal(asrInflight.browserTranslationQueue.items.length, 0);
-  assert.match(asrInflight.job.error, /识别请求期间重启/);
+  assert.match(asrInflight.job.error, /giữa chừng yêu cầu ASR/);
 
   const durableAsrInflightEntries = asrInflightEntries.map(entry => entry.entryType === "audio-chunk"
     ? { ...entry, asrExecutionMode: "offscreen-durable-v1" }
@@ -15669,7 +15675,7 @@ await assert.rejects(
   context.beginBrowserJobAttempt({
     job: { id: "already-running-job", status: "running" }
   }, "retrying"),
-  /任务正在运行/
+  /Tác vụ đang chạy/
 );
 
 {
@@ -15704,7 +15710,7 @@ await assert.rejects(
         request,
         new Promise((_resolve, reject) => setTimeout(() => reject(new Error("response body timeout was not enforced")), 100))
       ]),
-      /ASR 请求超时/
+      /quá hạn/
     );
   } finally {
     context.fetch = originalFetch;

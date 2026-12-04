@@ -191,7 +191,7 @@ export const FuguangBrowserTranslationPipeline = (() => {
           }
           break;
         }
-        throw browserTranslationRepairableError("翻译模型没有返回可用字幕条目。");
+        throw browserTranslationRepairableError("Model dịch không trả về mục phụ đề nào dùng được.");
       } catch (error) {
         throwIfBrowserTranslationAborted(translationContext?.options?.signal, error);
         lastError = error;
@@ -201,7 +201,7 @@ export const FuguangBrowserTranslationPipeline = (() => {
       }
     }
     if (!items.length) {
-      throw lastError || browserTranslationRepairableError("翻译模型没有返回可用字幕条目。");
+      throw lastError || browserTranslationRepairableError("Model dịch không trả về mục phụ đề nào dùng được.");
     }
     return await alignOrRepairTranslatedSegments(
       state,
@@ -232,7 +232,7 @@ export const FuguangBrowserTranslationPipeline = (() => {
       throw error;
     }
     if (autoSplitDepth >= BROWSER_TRANSLATION_MAX_AUTO_SPLIT_DEPTH) {
-      throw new Error(`翻译模型返回不稳定，已达到自动拆分重试上限（逐级拆分到单句前仍失败）。原错误：${error.message || error}`);
+      throw new Error(`Model dịch trả về không ổn định, đã tới giới hạn thử lại bằng cách tách nhỏ tự động (vẫn thất bại cả khi tách tới từng câu). Lỗi gốc: ${error.message || error}`);
     }
     const { translated, failures } = await runBrowserTranslationSplitQueue(state);
     if (!translated.length) {
@@ -242,7 +242,7 @@ export const FuguangBrowserTranslationPipeline = (() => {
           failures.length ? failures : createBrowserTranslationFailuresForSources(sourceSegments, error)
         );
       }
-      throw new Error(`翻译模型返回不稳定，自动拆分到单句后仍没有得到可用译文。原错误：${error.message || error}`);
+      throw new Error(`Model dịch trả về không ổn định; tách tới từng câu vẫn không có bản dịch dùng được. Lỗi gốc: ${error.message || error}`);
     }
     return attachBrowserTranslationFailures(
       translated.map(item => item.segment),
@@ -394,7 +394,7 @@ export const FuguangBrowserTranslationPipeline = (() => {
     if (!isBrowserTranslationAbortError(error, signal)) {
       return;
     }
-    const aborted = new Error(signal?.reason?.message || error?.message || "任务已停止。");
+    const aborted = new Error(signal?.reason?.message || error?.message || "Tác vụ đã dừng.");
     aborted.name = "AbortError";
     throw aborted;
   }
@@ -483,7 +483,7 @@ export const FuguangBrowserTranslationPipeline = (() => {
         if (allowMissing) {
           return [];
         }
-        throw browserTranslationRepairableError(`翻译模型缺少条目索引：${index}。`);
+        throw browserTranslationRepairableError(`Model dịch thiếu chỉ mục của mục: ${index}.`);
       }
       return [{
         start: segment.start,
@@ -502,7 +502,7 @@ export const FuguangBrowserTranslationPipeline = (() => {
       .filter(Boolean)
       .map(failure => ({
         source: normalizeBrowserTranslationFailureSource(failure.source),
-        error: String(failure.error || "翻译失败")
+        error: String(failure.error || "Dịch thất bại")
       }))
       .filter(failure => failure.source);
     const merged = [...existing, ...normalized];
@@ -529,7 +529,7 @@ export const FuguangBrowserTranslationPipeline = (() => {
   function createBrowserTranslationFailure(sourceSegment, error) {
     return {
       source: normalizeBrowserTranslationFailureSource(sourceSegment),
-      error: error?.message || String(error || "翻译失败")
+      error: error?.message || String(error || "Dịch thất bại")
     };
   }
 
@@ -569,7 +569,7 @@ export const FuguangBrowserTranslationPipeline = (() => {
         && item.i !== "";
       const index = hasExplicitIndex ? Number(item.i) : position;
       if (!Number.isInteger(index) || index < 0 || index >= sourceSegments.length) {
-        invalidReasons.push(`索引无效：${String(item?.i ?? "")}`);
+        invalidReasons.push(`Chỉ mục không hợp lệ: ${String(item?.i ?? "")}`);
         return;
       }
       if (byIndex.has(index)) {
@@ -578,7 +578,7 @@ export const FuguangBrowserTranslationPipeline = (() => {
       }
       const text = translatedItemText(item);
       if (!text) {
-        invalidReasons.push(`空译文：${index}`);
+        invalidReasons.push(`Bản dịch trống ở mục: ${index}`);
         return;
       }
       byIndex.set(index, text);
@@ -600,13 +600,13 @@ export const FuguangBrowserTranslationPipeline = (() => {
   function translationAlignmentError(sourceSegments, alignment) {
     const details = [];
     if (alignment.itemCount !== sourceSegments.length) {
-      details.push(`条目数量不一致：原文 ${sourceSegments.length}，译文 ${alignment.itemCount}`);
+      details.push(`Số mục không khớp: gốc ${sourceSegments.length}, dịch ${alignment.itemCount}`);
     }
     details.push(...alignment.invalidReasons);
     if (alignment.missingIndexes.length) {
-      details.push(`缺少条目索引：${alignment.missingIndexes.join(",")}`);
+      details.push(`Thiếu chỉ mục của mục: ${alignment.missingIndexes.join(",")}`);
     }
-    return browserTranslationRepairableError(`翻译模型返回不完整：${details.join("；")}。`);
+    return browserTranslationRepairableError(`Model dịch trả về thiếu dữ liệu: ${details.join("; ")}.`);
   }
 
   function translatedItemText(item) {

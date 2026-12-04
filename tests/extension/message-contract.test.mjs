@@ -41,7 +41,9 @@ const backgroundDeclaredWithoutSwitch = new Set([
   "OFFSCREEN_CANCEL_JOB",
   "OFFSCREEN_GET_ACTIVE_MEDIA_HEADER_LEASES",
   "SIDEPANEL_SUBSCRIBE",
-  "SIDEPANEL_JOB_CHANGED"
+  "SIDEPANEL_JOB_CHANGED",
+  // MSE_TAP_CONTROL is consumed by the mse-tap-bridge content script.
+  "MSE_TAP_CONTROL"
 ]);
 for (const key of backgroundDeclaredWithoutSwitch) {
   assert.ok(backgroundDeclared.has(key), `${key} must stay declared (remove it from the exception list if the key is gone)`);
@@ -84,8 +86,10 @@ assert.equal(hasSetDifference(backgroundRuntimeSent, offscreenHandled), false);
 const overlayHandled = messageKeysForPattern(files.overlay, /message\?\.type === MESSAGE\.([A-Z0-9_]+)/g);
 // OPEN_PIP_STAGE and PIP_STAGE_NOTICE are consumed by the PiP Stage controller, not the overlay.
 const pipStageHandled = new Set(["OPEN_PIP_STAGE", "PIP_STAGE_NOTICE"]);
+// MSE_TAP_CONTROL is consumed by the mse-tap-bridge content script.
+const mseTapHandled = new Set(["MSE_TAP_CONTROL"]);
 const backgroundTabSent = messageKeysForPattern(files.background, /(?:broadcastMessageToFrames\([^,]+,\s*\{\s*type:\s*MESSAGE\.|chrome\.tabs\.sendMessage\([^,]+,\s*\{\s*type:\s*MESSAGE\.)([A-Z0-9_]+)/g);
-assert.equal(hasSetDifference(backgroundTabSent, new Set([...overlayHandled, ...pipStageHandled])), false);
+assert.equal(hasSetDifference(backgroundTabSent, new Set([...overlayHandled, ...pipStageHandled, ...mseTapHandled])), false);
 assert.ok(
   /case MESSAGE\.PIP_STAGE_NOTICE:[^]*?chrome\.tabs\.sendMessage\([^]*?PIP_STAGE_NOTICE/.test(files.background),
   "the SW relays PiP notices to the sender tab");

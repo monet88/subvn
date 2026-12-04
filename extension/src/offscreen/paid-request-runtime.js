@@ -59,7 +59,7 @@ export const FuguangPaidRequestRuntime = (() => {
         }
       }
       if (pendingCancels.delete(operationKey(operation))) {
-        throw abortError("请求已取消。");
+        throw abortError("Yêu cầu đã bị huỷ.");
       }
       const submitted = await jobStore.updateOperation({
         ...operation,
@@ -76,7 +76,7 @@ export const FuguangPaidRequestRuntime = (() => {
       const key = operationKey(operation);
       controllers.set(key, controller);
       const timeoutMs = positiveDuration(envelope.request.timeoutMs, 90_000);
-      const timeout = setTimeout(() => controller.abort(ambiguousError("付费请求超时。")), timeoutMs);
+      const timeout = setTimeout(() => controller.abort(ambiguousError("Yêu cầu trả phí quá hạn.")), timeoutMs);
       const stopMonitoring = monitorExecution(jobStore, operation, envelope.ownership, controller, {
         now,
         intervalMs: monitorIntervalMs
@@ -85,7 +85,7 @@ export const FuguangPaidRequestRuntime = (() => {
       let responseCached = false;
       try {
         if (pendingCancels.delete(key)) {
-          controller.abort(abortError("请求已取消。"));
+          controller.abort(abortError("Yêu cầu đã bị huỷ."));
         }
         const response = await fetchImpl(envelope.request.url, {
           ...envelope.request.init,
@@ -166,7 +166,7 @@ export const FuguangPaidRequestRuntime = (() => {
         if (error?.code === "PAID_REQUEST_STALE_EXECUTION" || error?.name === "AbortError") {
           throw error;
         }
-        throw ambiguousError(error?.message || "付费请求结果不确定。", error);
+        throw ambiguousError(error?.message || "Kết quả yêu cầu trả phí không chắc chắn.", error);
       } finally {
         clearTimeout(timeout);
         stopMonitoring();
@@ -189,14 +189,14 @@ export const FuguangPaidRequestRuntime = (() => {
       if (existing.state === "completed") {
         const bodyText = await responseCache.get(existing.resultRef);
         if (bodyText == null) {
-          const error = ambiguousError("付费请求已完成，但 durable 响应正文不可用；禁止自动重发。");
+          const error = ambiguousError("Yêu cầu trả phí đã hoàn tất nhưng body durable không đọc được; cấm tự động gửi lại.");
           error.code = "PAID_REQUEST_DURABLE_RESULT_MISSING";
           throw error;
         }
         if (!existing.resultHash || `sha256:${await sha256Hex(bodyText)}` !== existing.resultHash ||
             (Number.isFinite(Number(existing.resultBytes)) && Number(existing.resultBytes) >= 0 &&
               new TextEncoder().encode(bodyText).byteLength !== Number(existing.resultBytes))) {
-          const error = ambiguousError("付费请求 durable 响应校验失败；禁止自动重发。");
+          const error = ambiguousError("Xác minh body durable của yêu cầu trả phí thất bại; cấm tự động gửi lại.");
           error.code = "PAID_REQUEST_DURABLE_RESULT_CORRUPT";
           throw error;
         }
@@ -219,17 +219,17 @@ export const FuguangPaidRequestRuntime = (() => {
       if (existing.state === "accepted") {
         const bodyText = await responseCache.get(existing.resultRef);
         if (bodyText == null) {
-          const error = ambiguousError("付费请求已被服务端接受，但 durable 响应正文不可用；禁止自动重发。");
+          const error = ambiguousError("Server đã nhận yêu cầu trả phí nhưng body durable không đọc được; cấm tự động gửi lại.");
           error.code = "PAID_REQUEST_DURABLE_RESULT_MISSING";
           throw error;
         }
         if (!existing.resultHash || !Number.isFinite(Number(existing.resultBytes)) || Number(existing.resultBytes) < 0) {
-          throw ambiguousError("付费请求已被服务端接受，但 durable 响应缺少可信正文校验；禁止自动重发。");
+          throw ambiguousError("Server đã nhận yêu cầu trả phí nhưng body durable thiếu bước xác minh tin cậy; cấm tự động gửi lại.");
         }
         const actualHash = `sha256:${await sha256Hex(bodyText)}`;
         const actualBytes = new TextEncoder().encode(bodyText).byteLength;
         if (actualHash !== existing.resultHash || actualBytes !== Number(existing.resultBytes)) {
-          const error = ambiguousError("付费请求 durable 响应校验失败；禁止自动重发。");
+          const error = ambiguousError("Xác minh body durable của yêu cầu trả phí thất bại; cấm tự động gửi lại.");
           error.code = "PAID_REQUEST_DURABLE_RESULT_CORRUPT";
           throw error;
         }
@@ -262,13 +262,13 @@ export const FuguangPaidRequestRuntime = (() => {
         };
       }
       if (["submitted", "unknown"].includes(existing.state)) {
-        throw ambiguousError(`付费请求处于 ${existing.state} 状态，禁止自动重发。`);
+        throw ambiguousError(`Yêu cầu trả phí đang ở trạng thái ${existing.state}; cấm tự động gửi lại.`);
       }
       if (existing.state === "failed") {
-        throw ambiguousError("付费请求已失败；必须由用户创建新的语义请求后重试。");
+        throw ambiguousError("Yêu cầu trả phí đã thất bại; người dùng phải tạo yêu cầu ngữ nghĩa mới rồi mới thử lại.");
       }
       if (existing.state !== "prepared") {
-        throw ambiguousError(`无法恢复付费请求状态：${existing.state}`);
+        throw ambiguousError(`Không khôi phục được trạng thái yêu cầu trả phí: ${existing.state}`);
       }
       return null;
     }
@@ -280,7 +280,7 @@ export const FuguangPaidRequestRuntime = (() => {
       const controller = controllers.get(key);
       if (controller && !controller.signal.aborted) {
         pendingCancels.delete(key);
-        controller.abort(abortError("请求已取消。"));
+        controller.abort(abortError("Yêu cầu đã bị huỷ."));
         return { cancelled: true, inFlight: true };
       }
       return { cancelled: true, inFlight: false };
@@ -610,7 +610,7 @@ export const FuguangPaidRequestRuntime = (() => {
       throw staleExecutionError();
     }
     if (job.cancelRequested || FuguangJobContract.isTerminalStatus(job.status)) {
-      throw abortError("任务已停止。");
+      throw abortError("Tác vụ đã dừng.");
     }
     return job;
   }
@@ -811,7 +811,7 @@ export const FuguangPaidRequestRuntime = (() => {
   }
 
   function staleExecutionError(reason = "stale execution") {
-    const error = new Error(`付费请求执行权已失效：${reason}`);
+    const error = new Error(`Quyền thực thi yêu cầu trả phí đã hết hiệu lực: ${reason}`);
     error.code = "PAID_REQUEST_STALE_EXECUTION";
     return error;
   }
@@ -825,7 +825,7 @@ export const FuguangPaidRequestRuntime = (() => {
   }
 
   function abortError(message) {
-    const error = message instanceof Error ? message : new Error(String(message || "任务已停止。"));
+    const error = message instanceof Error ? message : new Error(String(message || "Tác vụ đã dừng."));
     error.name = "AbortError";
     return error;
   }

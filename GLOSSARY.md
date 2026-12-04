@@ -29,7 +29,7 @@ _Avoid_: VTT, captions, cue list, transcript
 ### Viewing Surfaces & Styling
 
 **Management Hub**:
-The persistent side-panel workspace where the user manages **Allowed Sites**, configures speech and translation models, monitors a **Subtitle Job**, edits cues in a **Subtitle Track**, and imports or exports subtitle files.
+The persistent side-panel workspace where the user configures speech and translation models, monitors a **Subtitle Job**, edits cues in a **Subtitle Track**, and imports or exports subtitle files. The **Allowed Site** list is enforced by the background service worker with its built-in defaults and has no side-panel UI.
 _Avoid_: Settings page, options studio, popup, drawer
 
 **Player Control Anchor**:

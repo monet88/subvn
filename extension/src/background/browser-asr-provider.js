@@ -375,7 +375,7 @@ export const FuguangBrowserAsrProvider = (() => {
   }
 
   function browserAsrProbeAbortError(reason) {
-    const error = new Error(reason?.message || "任务已停止。");
+    const error = new Error(reason?.message || "Tác vụ đã dừng.");
     error.name = "AbortError";
     return error;
   }

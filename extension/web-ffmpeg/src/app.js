@@ -92,7 +92,7 @@ async function loadFfmpeg(event = null, id = "") {
   if (state.loadPromise) {
     return state.loadPromise;
   }
-  state.status.textContent = "加载 FFmpeg...";
+  state.status.textContent = "Đang tải FFmpeg...";
   state.loadPromise = (async () => {
     const ffmpeg = new FFmpeg();
     ffmpeg.on("log", ({ message }) => {
@@ -107,7 +107,7 @@ async function loadFfmpeg(event = null, id = "") {
         id: task?.id || state.currentRequestId || id,
         stage: "ffmpeg",
         percent: Math.max(0, Math.min(100, Math.round(ratio * 1000) / 10)),
-        message: task?.message || "FFmpeg 正在处理音频"
+        message: task?.message || "FFmpeg đang xử lý audio"
       });
     });
     await ffmpeg.load({
@@ -115,7 +115,7 @@ async function loadFfmpeg(event = null, id = "") {
       wasmURL: `${CORE_BASE_URL}/ffmpeg-core.wasm`
     });
     state.ffmpeg = ffmpeg;
-    state.status.textContent = "就绪";
+    state.status.textContent = "Sẵn sàng";
     appendLog("FFmpeg loaded.");
     return ffmpeg;
   })().finally(() => {
@@ -127,17 +127,17 @@ async function loadFfmpeg(event = null, id = "") {
 async function extractAudio(event, message) {
   const files = normalizeInputFiles(message);
   if (!files.length) {
-    throw new Error("没有收到可处理的媒体文件。");
+    throw new Error("Không nhận được file media nào để xử lý.");
   }
   const requestedInputName = String(message.inputName || "");
   const requestedFile = requestedInputName
     ? files.find(file => file.name === requestedInputName || file.originalName === requestedInputName)
     : null;
   if (requestedInputName && !requestedFile) {
-    throw new Error(`指定的 FFmpeg 输入文件没有随请求发送：${requestedInputName}`);
+    throw new Error(`FFmpeg không nhận được file input yêu cầu: ${requestedInputName}`);
   }
 
-  const requestId = beginFfmpegTask(event, message.id || "", "正在执行 FFmpeg 音频提取");
+  const requestId = beginFfmpegTask(event, message.id || "", "Đang chạy trích xuất audio FFmpeg");
   let ffmpeg;
   try {
     ffmpeg = await loadFfmpeg(event, message.id || "");
@@ -168,8 +168,8 @@ async function extractAudio(event, message) {
   const logStartIndex = state.ffmpegLogs.length;
   const cleanupTargets = new Set([outputName, outputPattern]);
 
-  state.status.textContent = "提取音频...";
-  postOperationProgress("write", 0, "正在写入 Web FFmpeg 虚拟文件");
+  state.status.textContent = "Đang trích xuất audio...";
+  postOperationProgress("write", 0, "Đang ghi file ảo vào Web FFmpeg");
 
   try {
     for (let index = 0; index < files.length; index += 1) {
@@ -177,19 +177,19 @@ async function extractAudio(event, message) {
       postOperationProgress(
         "write",
         Math.min(8, Math.round((index / Math.max(1, files.length)) * 8)),
-        `正在写入输入文件 ${index + 1}/${files.length}`
+        `Đang ghi file input ${index + 1}/${files.length}`
       );
       await ffmpeg.writeFile(file.name, new Uint8Array(file.buffer));
       cleanupTargets.add(file.name);
     }
-    postOperationProgress("write", 8, "输入文件写入完成");
+    postOperationProgress("write", 8, "Ghi xong file input");
 
     let returnCode = 0;
     try {
-      postOperationProgress("exec", 10, "正在执行 FFmpeg 音频提取");
+      postOperationProgress("exec", 10, "Đang chạy trích xuất audio FFmpeg");
       returnCode = await ffmpeg.exec(command);
     } catch (error) {
-      throw buildFfmpegError("FFmpeg 执行异常", {
+      throw buildFfmpegError("FFmpeg gặp lỗi", {
         inputName,
         outputName: outputPattern,
         command,
@@ -198,7 +198,7 @@ async function extractAudio(event, message) {
       });
     }
     if (returnCode !== 0) {
-      throw buildFfmpegError("FFmpeg 返回非零退出码", {
+      throw buildFfmpegError("FFmpeg trả về exit code khác 0", {
         inputName,
         outputName: outputPattern,
         command,
@@ -210,7 +210,7 @@ async function extractAudio(event, message) {
     const detectedSpeechIntervals = speechIntervalsFromFfmpegLogs(state.ffmpegLogs.slice(logStartIndex), totalDuration);
 
     if (useOverlappedSegments) {
-      postOperationProgress("read", 94, "正在生成带上下文的音频分段");
+      postOperationProgress("read", 94, "Đang tạo audio segment kèm context");
       const chunks = await extractOverlappedSegmentOutputs(
         ffmpeg,
         outputName,
@@ -227,7 +227,7 @@ async function extractAudio(event, message) {
         }
       );
       if (!chunks.length) {
-        throw buildFfmpegError("FFmpeg 没有生成音频切片", {
+        throw buildFfmpegError("FFmpeg không tạo ra audio slice", {
           inputName,
           outputName: outputPattern,
           command,
@@ -236,7 +236,7 @@ async function extractAudio(event, message) {
         });
       }
       const bytes = chunks.reduce((sum, chunk) => sum + (chunk.bytes || chunk.file?.buffer?.byteLength || 0), 0);
-      state.status.textContent = "完成";
+      state.status.textContent = "Hoàn tất";
       return {
         chunks,
         bytes,
@@ -248,7 +248,7 @@ async function extractAudio(event, message) {
     }
 
     if (segmentSeconds) {
-      postOperationProgress("read", 96, "正在读取音频分段输出");
+      postOperationProgress("read", 96, "Đang đọc output audio segment");
       const chunks = await readSegmentOutputs(ffmpeg, outputPattern, segmentSeconds, totalDuration, null, {
         inputName,
         outputName: outputPattern,
@@ -260,7 +260,7 @@ async function extractAudio(event, message) {
         cleanupTargets.add(chunk.file.name);
       }
       if (!chunks.length) {
-        throw buildFfmpegError("FFmpeg 没有生成音频切片", {
+        throw buildFfmpegError("FFmpeg không tạo ra audio slice", {
           inputName,
           outputName: outputPattern,
           command,
@@ -269,7 +269,7 @@ async function extractAudio(event, message) {
         });
       }
       const bytes = chunks.reduce((sum, chunk) => sum + (chunk.bytes || chunk.file?.buffer?.byteLength || 0), 0);
-      state.status.textContent = "完成";
+      state.status.textContent = "Hoàn tất";
       return {
         chunks,
         bytes,
@@ -281,10 +281,10 @@ async function extractAudio(event, message) {
 
     let output;
     try {
-      postOperationProgress("read", 96, "正在读取输出音频");
+      postOperationProgress("read", 96, "Đang đọc audio output");
       output = await ffmpeg.readFile(outputName);
     } catch (error) {
-      throw buildFfmpegError("FFmpeg 没有生成输出文件", {
+      throw buildFfmpegError("FFmpeg không tạo ra file output", {
         inputName,
         outputName,
         command,
@@ -302,7 +302,7 @@ async function extractAudio(event, message) {
       returnCode,
       logs: recentFfmpegLogs(logStartIndex)
     });
-    state.status.textContent = "完成";
+    state.status.textContent = "Hoàn tất";
       return {
         file: {
           name: outputName,
@@ -314,7 +314,7 @@ async function extractAudio(event, message) {
         speechIntervalsReliable: false
       };
   } finally {
-    postOperationProgress("cleanup", 99, "正在清理 Web FFmpeg 临时文件");
+    postOperationProgress("cleanup", 99, "Đang dọn file tạm Web FFmpeg");
     await cleanup(ffmpeg, ...cleanupTargets);
     endFfmpegTask(requestId);
   }
@@ -345,7 +345,7 @@ async function extractOverlappedSegmentOutputs(
     postOperationProgress(
       "segment",
       94 + (chunks.length / Math.max(1, specs.length)) * 2,
-      `正在生成带上下文的音频分段 ${chunks.length + 1}/${specs.length}`
+      `Đang tạo audio segment kèm context ${chunks.length + 1}/${specs.length}`
     );
     const command = buildExtractAudioArgs({
       inputName,
@@ -356,7 +356,7 @@ async function extractOverlappedSegmentOutputs(
     });
     const returnCode = await ffmpeg.exec(command);
     if (returnCode !== 0) {
-      throw buildFfmpegError("FFmpeg 分段返回非零退出码", {
+      throw buildFfmpegError("FFmpeg segment trả về exit code khác 0", {
         inputName,
         outputName: spec.name,
         command,
@@ -400,10 +400,10 @@ async function extractOverlappedSegmentOutputs(
 async function concatAudio(event, message) {
   const files = normalizeInputFiles(message);
   if (!files.length) {
-    throw new Error("没有收到可合并的音频文件。");
+    throw new Error("Không nhận được file audio nào để merge.");
   }
 
-  const requestId = beginFfmpegTask(event, message.id || "", "正在执行 FFmpeg 音频合并");
+  const requestId = beginFfmpegTask(event, message.id || "", "Đang chạy merge audio FFmpeg");
   let ffmpeg;
   try {
     ffmpeg = await loadFfmpeg(event, message.id || "");
@@ -421,8 +421,8 @@ async function concatAudio(event, message) {
   const cleanupTargets = new Set([outputName]);
   const logStartIndex = state.ffmpegLogs.length;
 
-  state.status.textContent = "合并音频...";
-  postOperationProgress("write", 0, "正在写入待合并音频");
+  state.status.textContent = "Đang merge audio...";
+  postOperationProgress("write", 0, "Đang ghi audio chờ merge");
 
   try {
     for (let index = 0; index < files.length; index += 1) {
@@ -430,19 +430,19 @@ async function concatAudio(event, message) {
       postOperationProgress(
         "write",
         Math.min(8, Math.round((index / Math.max(1, files.length)) * 8)),
-        `正在写入待合并音频 ${index + 1}/${files.length}`
+        `Đang ghi audio chờ merge ${index + 1}/${files.length}`
       );
       await ffmpeg.writeFile(file.name, new Uint8Array(file.buffer));
       cleanupTargets.add(file.name);
     }
-    postOperationProgress("write", 8, "待合并音频写入完成");
+    postOperationProgress("write", 8, "Ghi xong audio chờ merge");
 
     let returnCode = 0;
     try {
-      postOperationProgress("exec", 10, "正在执行 FFmpeg 音频合并");
+      postOperationProgress("exec", 10, "Đang chạy merge audio FFmpeg");
       returnCode = await ffmpeg.exec(command);
     } catch (error) {
-      throw buildFfmpegError("FFmpeg 合并执行异常", {
+      throw buildFfmpegError("FFmpeg merge gặp lỗi", {
         inputName: files.map(file => file.name).join(","),
         outputName,
         command,
@@ -451,7 +451,7 @@ async function concatAudio(event, message) {
       });
     }
     if (returnCode !== 0) {
-      throw buildFfmpegError("FFmpeg 合并返回非零退出码", {
+      throw buildFfmpegError("FFmpeg merge trả về exit code khác 0", {
         inputName: files.map(file => file.name).join(","),
         outputName,
         command,
@@ -462,10 +462,10 @@ async function concatAudio(event, message) {
 
     let output;
     try {
-      postOperationProgress("read", 96, "正在读取合并后的音频");
+      postOperationProgress("read", 96, "Đang đọc audio đã merge");
       output = await ffmpeg.readFile(outputName);
     } catch (error) {
-      throw buildFfmpegError("FFmpeg 合并没有生成输出文件", {
+      throw buildFfmpegError("FFmpeg merge không tạo ra file output", {
         inputName: files.map(file => file.name).join(","),
         outputName,
         command,
@@ -483,7 +483,7 @@ async function concatAudio(event, message) {
       returnCode,
       logs: recentFfmpegLogs(logStartIndex)
     });
-    state.status.textContent = "完成";
+    state.status.textContent = "Hoàn tất";
     return {
       file: {
         name: outputName,
@@ -493,7 +493,7 @@ async function concatAudio(event, message) {
       bytes: buffer.byteLength
     };
   } finally {
-    postOperationProgress("cleanup", 99, "正在清理 Web FFmpeg 临时文件");
+    postOperationProgress("cleanup", 99, "Đang dọn file tạm Web FFmpeg");
     await cleanup(ffmpeg, ...cleanupTargets);
     endFfmpegTask(requestId);
   }
@@ -502,10 +502,10 @@ async function concatAudio(event, message) {
 async function collectSpeechAudio(event, message) {
   const files = normalizeInputFiles(message);
   if (!files.length) {
-    throw new Error("没有收到可收集语音窗口的音频文件。");
+    throw new Error("Không nhận được file audio nào để thu thập cửa sổ giọng nói.");
   }
 
-  const requestId = beginFfmpegTask(event, message.id || "", "正在执行 FFmpeg 语音窗口收集");
+  const requestId = beginFfmpegTask(event, message.id || "", "Đang chạy thu thập cửa sổ giọng nói FFmpeg");
   let ffmpeg;
   try {
     ffmpeg = await loadFfmpeg(event, message.id || "");
@@ -536,13 +536,13 @@ async function collectSpeechAudio(event, message) {
   );
   const cleanupTargets = new Set([outputPattern]);
 
-  state.status.textContent = "收集语音窗口...";
-  postOperationProgress("write", 0, "正在写入语音窗口输入文件");
+  state.status.textContent = "Đang thu thập cửa sổ giọng nói...";
+  postOperationProgress("write", 0, "Đang ghi file input cửa sổ giọng nói");
 
   try {
     await ffmpeg.writeFile(inputName, new Uint8Array(primaryFile.buffer));
     cleanupTargets.add(inputName);
-    postOperationProgress("write", 8, "语音窗口输入文件写入完成");
+    postOperationProgress("write", 8, "Ghi xong file input cửa sổ giọng nói");
     if (!specs.length) {
       return {
         chunks: [],
@@ -558,11 +558,11 @@ async function collectSpeechAudio(event, message) {
       postOperationProgress(
         "collect",
         10 + (chunks.length / Math.max(1, specs.length)) * 86,
-        `正在生成语音窗口 ${chunks.length}/${specs.length}`
+        `Đang tạo cửa sổ giọng nói ${chunks.length}/${specs.length}`
       );
     }
     const bytes = chunks.reduce((sum, chunk) => sum + (chunk.bytes || chunk.file?.buffer?.byteLength || 0), 0);
-    state.status.textContent = "完成";
+    state.status.textContent = "Hoàn tất";
     return {
       chunks,
       bytes,
@@ -570,7 +570,7 @@ async function collectSpeechAudio(event, message) {
       sourceType: "collected-speech"
     };
   } finally {
-    postOperationProgress("cleanup", 99, "正在清理 Web FFmpeg 语音窗口临时文件");
+    postOperationProgress("cleanup", 99, "Đang dọn file tạm cửa sổ giọng nói Web FFmpeg");
     await cleanup(ffmpeg, ...cleanupTargets);
     endFfmpegTask(requestId);
   }
@@ -590,7 +590,7 @@ async function collectSpeechSegmentOutput(ffmpeg, inputName, spec, cleanupTarget
     });
     const returnCode = await ffmpeg.exec(command);
     if (returnCode !== 0) {
-      throw buildFfmpegError("FFmpeg 语音片段抽取返回非零退出码", {
+      throw buildFfmpegError("Trích xuất cửa sổ giọng nói FFmpeg trả về exit code khác 0", {
         inputName,
         outputName: partName,
         command,
@@ -605,7 +605,7 @@ async function collectSpeechSegmentOutput(ffmpeg, inputName, spec, cleanupTarget
   const command = buildConcatAudioArgs({ inputNames: partNames, outputName: spec.name });
   const returnCode = await ffmpeg.exec(command);
   if (returnCode !== 0) {
-    throw buildFfmpegError("FFmpeg 语音窗口合并返回非零退出码", {
+    throw buildFfmpegError("Merge cửa sổ giọng nói FFmpeg trả về exit code khác 0", {
       inputName: partNames.join(","),
       outputName: spec.name,
       command,
@@ -718,14 +718,14 @@ function sendFfmpegHeartbeat(message = "", force = false) {
     type: "progress",
     id: task.id,
     stage: "ffmpeg",
-    message: compactFfmpegProgressMessage(message || task.message || "FFmpeg 正在处理音频")
+    message: compactFfmpegProgressMessage(message || task.message || "FFmpeg đang xử lý audio")
   });
 }
 
 function compactFfmpegProgressMessage(message = "") {
   const text = String(message || "").trim().replace(/\s+/g, " ");
   if (!text) {
-    return "FFmpeg 正在处理音频";
+    return "FFmpeg đang xử lý audio";
   }
   return text.length > 120 ? `${text.slice(0, 117)}...` : text;
 }
@@ -767,7 +767,7 @@ function assertExtractedAudioOutputLooksDecodable(fileName, buffer, details = {}
       ? new Uint8Array(buffer)
       : null;
   if (!bytes || !bytes.byteLength) {
-    throw buildFfmpegError("FFmpeg 输出没有可解码音频帧", {
+    throw buildFfmpegError("Output FFmpeg không có audio frame giải mã được", {
       inputName: details.inputName || "",
       outputName: details.outputName || fileName || "",
       command: details.command,
@@ -776,7 +776,7 @@ function assertExtractedAudioOutputLooksDecodable(fileName, buffer, details = {}
     });
   }
   if (extension === "mp3" && !mp3BufferHasAudioFrame(bytes)) {
-    throw buildFfmpegError("FFmpeg 输出没有可解码音频帧", {
+    throw buildFfmpegError("Output FFmpeg không có audio frame giải mã được", {
       inputName: details.inputName || "",
       outputName: details.outputName || fileName || "",
       command: details.command,
@@ -1301,11 +1301,11 @@ function recentFfmpegLogs(startIndex) {
 }
 
 function buildFfmpegError(reason, { inputName, outputName, command, returnCode = null, error = null, logs = [] }) {
-  const codeText = returnCode == null ? "未知" : String(returnCode);
+  const codeText = returnCode == null ? "không xác định" : String(returnCode);
   const commandText = command?.join(" ") || "";
-  const causeText = error?.message ? `；异常：${error.message}` : "";
-  const logText = logs.length ? `；最近日志：${logs.join(" | ").slice(0, 900)}` : "";
+  const causeText = error?.message ? `; lỗi: ${error.message}` : "";
+  const logText = logs.length ? `; log gần nhất: ${logs.join(" | ").slice(-1200)}` : "";
   return new Error(
-    `FFmpeg 提取失败：${reason}。输入 ${inputName}，输出 ${outputName}，返回码 ${codeText}。命令：${commandText}${causeText}${logText}`
+    `Trích xuất FFmpeg thất bại: ${reason}. Input ${inputName}, output ${outputName}, exit code ${codeText}. Lệnh: ${commandText}${causeText}${logText}`
   );
 }

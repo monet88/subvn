@@ -140,7 +140,7 @@ export const FuguangBrowserFunAsrProvider = (() => {
     if (Number.isFinite(speakerId)) {
       segment.speakerId = speakerId;
       if (labelSpeakers) {
-        segment.speakerLabel = `分段 ${Number(chunkIndex || 0) + 1} · 说话人 ${speakerId + 1}`;
+        segment.speakerLabel = `Đoạn ${Number(chunkIndex || 0) + 1} · Người nói ${speakerId + 1}`;
       }
     }
     return segment;
@@ -187,7 +187,7 @@ export const FuguangBrowserFunAsrProvider = (() => {
     const model = String(config.model || FUNASR_DEFAULT_MODEL).trim() || FUNASR_DEFAULT_MODEL;
     const apiKey = String(config.apiKey || "").trim();
     if (!apiKey) {
-      throw new Error("Fun-ASR 缺少 DashScope API Key。");
+      throw new Error("Thiếu DashScope API Key cho Fun-ASR.");
     }
     const fileUrl = await uploadDashScopeTemporaryFile(file, { ...config, model }, options);
     const task = await submitDashScopeFunAsrTask({
@@ -201,7 +201,7 @@ export const FuguangBrowserFunAsrProvider = (() => {
     const completed = await waitDashScopeFunAsrTask(task.taskId, { ...config, apiKey }, options);
     const resultUrl = findDashScopeFunAsrTranscriptionUrl(completed);
     if (!resultUrl) {
-      throw new Error("Fun-ASR 任务完成但没有返回转写结果地址。");
+      throw new Error("Tác vụ Fun-ASR hoàn tất nhưng không trả về địa chỉ kết quả.");
     }
     return await fetchJsonOrThrow(resultUrl, {
       headers: {},
@@ -233,7 +233,7 @@ export const FuguangBrowserFunAsrProvider = (() => {
       deadlineAt: options.deadlineAt
     }, async response => {
       if (!response.ok) {
-        throw new Error(`Fun-ASR 临时文件上传失败：HTTP ${response.status} ${await safeResponseText(response)}`);
+        throw new Error(`Upload file tạm Fun-ASR thất bại: HTTP ${response.status} ${await safeResponseText(response)}`);
       }
       return `oss://${objectKey}`;
     });
@@ -276,11 +276,11 @@ export const FuguangBrowserFunAsrProvider = (() => {
     }, async (response, requestSignal) => {
       const body = await responseJsonOrText(response, requestSignal);
       if (!response.ok) {
-        throw new Error(`Fun-ASR 任务提交失败：HTTP ${response.status} ${body.message || body.code || ""}`.trim());
+        throw new Error(`Gửi tác vụ Fun-ASR thất bại: HTTP ${response.status} ${body.message || body.code || ""}`.trim());
       }
       const taskId = body.output?.task_id || body.task_id;
       if (!taskId) {
-        throw new Error("Fun-ASR 任务提交成功但没有返回 task_id。");
+        throw new Error("Gửi tác vụ Fun-ASR thành công nhưng không trả về task_id.");
       }
       return {
         taskId,
@@ -317,7 +317,7 @@ export const FuguangBrowserFunAsrProvider = (() => {
         return body;
       }
       if (status === "FAILED" || status === "CANCELED") {
-        const error = new Error(`Fun-ASR 任务${status === "FAILED" ? "失败" : "已取消"}：${body.output?.message || body.message || body.code || ""}`);
+        const error = new Error(`Tác vụ Fun-ASR ${status === "FAILED" ? "thất bại" : "đã bị huỷ"}: ${body.output?.message || body.message || body.code || ""}`);
         error.code = "FUNASR_REMOTE_TERMINAL";
         error.remoteTaskStatus = status;
         throw error;
@@ -328,7 +328,7 @@ export const FuguangBrowserFunAsrProvider = (() => {
         await delay(Math.min(waitMs, Math.max(0, deadlineAt - Date.now())), options.signal);
       }
     }
-    throw new Error("Fun-ASR 任务轮询超时。");
+    throw new Error("Polling tác vụ Fun-ASR quá hạn.");
   }
 
   async function cancelDashScopeFunAsrTask(taskId, config = {}, options = {}) {
@@ -473,7 +473,7 @@ export const FuguangBrowserFunAsrProvider = (() => {
     return await withFunAsrResponse(url, options, async (response, requestSignal) => {
       const body = await responseJsonOrText(response, requestSignal);
       if (!response.ok) {
-        const error = new Error(`Fun-ASR 请求失败：HTTP ${response.status} ${body.message || body.code || ""}`.trim());
+        const error = new Error(`Yêu cầu Fun-ASR thất bại: HTTP ${response.status} ${body.message || body.code || ""}`.trim());
         error.code = "FUNASR_HTTP_ERROR";
         error.status = Math.max(0, Number(response.status || 0) || 0);
         throw error;
@@ -498,7 +498,7 @@ export const FuguangBrowserFunAsrProvider = (() => {
     const deadlineAt = Number(rawDeadlineAt || 0) || 0;
     const remainingMs = deadlineAt ? deadlineAt - Date.now() : 0;
     if (deadlineAt && remainingMs <= 0) {
-      throw new Error("Fun-ASR 请求超时。");
+      throw new Error("Yêu cầu Fun-ASR quá hạn.");
     }
     const controller = new AbortController();
     const unlink = linkFunAsrAbortSignal(signal, controller);
@@ -523,7 +523,7 @@ export const FuguangBrowserFunAsrProvider = (() => {
         throw funAsrAbortError(signal.reason);
       }
       if (timedOut || (deadlineAt && controller.signal.aborted && Date.now() >= deadlineAt)) {
-        throw new Error("Fun-ASR 请求超时。");
+        throw new Error("Yêu cầu Fun-ASR quá hạn.");
       }
       throw error;
     } finally {
@@ -589,7 +589,7 @@ export const FuguangBrowserFunAsrProvider = (() => {
     if (typeof file.arrayBuffer === "function") {
       return await file.arrayBuffer();
     }
-    throw new Error("Fun-ASR 缺少可上传的音频数据。");
+    throw new Error("Thiếu dữ liệu audio để upload lên Fun-ASR.");
   }
 
   function isArrayBufferLike(value) {
@@ -658,7 +658,7 @@ export const FuguangBrowserFunAsrProvider = (() => {
   }
 
   function funAsrAbortError(reason) {
-    const error = new Error(reason?.message || "任务已停止。");
+    const error = new Error(reason?.message || "Tác vụ đã dừng.");
     error.name = "AbortError";
     if (reason instanceof Error) {
       error.cause = reason;

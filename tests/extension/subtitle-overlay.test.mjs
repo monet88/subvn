@@ -69,8 +69,26 @@ const ADJACENT_VTT = `WEBVTT
   assert.equal(overlay.parentElement, fullscreenHost);
   assert.equal(overlay.classList.contains("is-fullscreen-mounted"), true);
   assert.equal(overlay.style.left, "50%");
-  assert.equal(overlay.style.top, "72%");
+  assert.equal(overlay.style.top, "93%");
   assert.equal(video.textTracks.length, 0);
+}
+
+{
+  // Fullscreen on the documentElement (YouTube can end up here): the html element
+  // collapses to its content height, so clamping must use the viewport instead or
+  // the overlay lands at a negative top off-screen.
+  const video = new FakeMedia({ currentTime: 1, paused: false });
+  const harness = createHarness({ videos: [video] });
+  harness.context.document.fullscreenElement = harness.context.document.documentElement;
+  harness.context.document.documentElement.getBoundingClientRect = () =>
+    ({ left: 0, top: 0, width: 1996, height: 26, clientWidth: 1996, clientHeight: 26 });
+  await harness.ready();
+  assert.equal((await harness.send({ type: "FUGUANG_ATTACH_VTT", vtt: SAMPLE_VTT })).ok, true);
+
+  const overlay = harness.overlay();
+  assert.equal(overlay.classList.contains("is-fullscreen-root"), true);
+  assert.equal(overlay.style.top, "93%", "root fullscreen mount clamps against the viewport, not the tiny html rect");
+  assert.equal(overlay.style.position ?? "", "", "inline position stays unset; the class supplies fixed");
 }
 
 {
@@ -87,7 +105,7 @@ const ADJACENT_VTT = `WEBVTT
   assert.equal(video.textTracks[0].mode, "showing");
   assert.equal(video.textTracks[0].cues.length, 2);
   assert.equal(video.textTracks[0].cues[0].snapToLines, false);
-  assert.equal(video.textTracks[0].cues[0].line, 72);
+  assert.equal(video.textTracks[0].cues[0].line, 92);
   assert.equal(video.textTracks[0].cues[0].position, 50);
   assert.equal(video.textTracks[0].cues[0].align, "center");
   assert.equal(video.textTracks[0].cues[0].size, 72);

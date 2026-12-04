@@ -748,9 +748,9 @@ export const FuguangBrowserAsrPostprocess = (() => {
       return [];
     }
     if (xaiWordTimestampsOnly) {
-      throw new Error("xAI ASR 结果缺少 word-level 时间戳，无法生成可用字幕。");
+      throw new Error("Kết quả xAI ASR thiếu timestamp cấp word, không tạo được phụ đề dùng được.");
     }
-    throw new Error("语音识别结果没有 segment 或 word 时间戳，无法生成可用字幕。");
+    throw new Error("Kết quả ASR không có timestamp cấp segment hoặc word, không tạo được phụ đề dùng được.");
   }
   
   function asrTimedSegmentsFromPayload(payload) {

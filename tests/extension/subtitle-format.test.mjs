@@ -136,5 +136,5 @@ Dialogue: 0,0:01:02.50,0:01:05.00,Default,,0,0,0,,{\\i1}Hello\\NASS
 
 assert.throws(
   () => parseSubtitleImportText("这只是普通文本，没有时间轴。", { filename: "note.txt" }),
-  /无法识别字幕文件格式/
+  /Không nhận dạng được định dạng tệp phụ đề/
 );

@@ -1,5 +1,5 @@
 (() => {
-  const PAGE_SNIFFER_REVISION = "20261201-utf8-prefix";
+  const PAGE_SNIFFER_REVISION = "20261204-youtube-captions";
   // The service worker sets this flag right before re-injecting the sniffer for a page the user opened the
   // extension on. Site API probes (which run with the user's site session) only start after that.
   // A flag may name the address it was issued for; it then only counts while the page is still there.
@@ -115,6 +115,10 @@
   const originalJsonParse = JSON.parse;
   let lastContextSignature = "";
   let lastSoftCaptionSignature = "";
+  // baseUrl -> parsed cues for the caption track, so rescans never re-fetch timedtext.
+  const youtubeCaptionCuesCache = new Map();
+  const youtubeCaptionFetchAttempts = new Map();
+  let youtubePlayerCaptions = null;
   let lastDocumentMarkupSignature = "";
   let fmp4BinaryInspections = 0;
   let siteApiProbesEnabled = activationRequested;
@@ -167,6 +171,13 @@
         const url = this.responseURL || this.__fuguangUrl;
         inspectUrl(url, "xhr-url");
         if (isStreamingContentType(this.getResponseHeader?.("content-type") || "")) {
+          return;
+        }
+        const captionUrl = youtubeCaptionResponseUrl(url);
+        if (captionUrl) {
+          const body = this.response;
+          if (typeof body === "string" && textExceedsUtf8Bytes(body, MAX_TEXT_RESPONSE_INSPECTION_BYTES)) return;
+          rememberYoutubePlayerCaptions(captionUrl, typeof body === "string" ? originalJsonParse(body) : body);
           return;
         }
         if (typeof this.response === "string") {
@@ -289,20 +300,26 @@
   // overlay are excluded so the extension never re-translates its own output.
   function scanSoftCaptions() {
     const payloads = collectSoftCaptionPayloads();
-    reportSoftCaptions(payloads);
-    // A caption-track payload still needs a same-origin timedtext fetch; the next scan
-    // reports the filled payload once the signature changes.
     for (const payload of payloads) {
-      if (payload?.platform === "youtube" && payload.baseUrl && !payload.cuesFetched) {
-        payload.cuesFetched = true;
+      if (payload.platform === "youtube" && payload.baseUrl) {
+        const cached = youtubeCaptionCuesCache.get(payload.baseUrl);
+        if (cached) {
+          payload.cues = cached;
+          continue;
+        }
+        // An empty fetch is not cached: the track may simply not be ready yet.
+        const attempts = youtubeCaptionFetchAttempts.get(payload.baseUrl) || 0;
+        if (attempts >= 5) continue;
+        youtubeCaptionFetchAttempts.set(payload.baseUrl, attempts + 1);
         fetchYoutubeSoftCaptionCues(payload.baseUrl).then(cues => {
           if (cues.length) {
-            reportSoftCaptions(collectSoftCaptionPayloads().map(item =>
-              item.platform === "youtube" && !item.cues.length ? { ...item, cues } : item));
+            youtubeCaptionCuesCache.set(payload.baseUrl, cues);
+            scanSoftCaptions();
           }
         }).catch(() => {});
       }
     }
+    reportSoftCaptions(payloads);
   }
 
   function reportSoftCaptions(payloads) {
@@ -392,8 +409,18 @@
         !/(^|\.)youtu\.be$/i.test(location.hostname)) {
       return null;
     }
-    const tracks = window.ytInitialPlayerResponse?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
-    const track = Array.isArray(tracks) ? tracks[0] : null;
+    const videoId = youtubeCaptionVideoId();
+    if (videoId && youtubePlayerCaptions?.videoId === videoId) {
+      return { ...youtubePlayerCaptions.payload, href: location.href };
+    }
+    const response = window.ytInitialPlayerResponse;
+    if (!videoId || (response?.videoDetails?.videoId && response.videoDetails.videoId !== videoId)) return null;
+    const tracks = response?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+    const available = Array.isArray(tracks) ? tracks.filter(item => item?.baseUrl) : [];
+    const manual = available.filter(item => item.kind !== "asr");
+    const track = manual.find(item => item.languageCode === "vi") ||
+      manual.find(item => item.languageCode === "en") ||
+      available.find(item => item.languageCode === "en") || manual[0] || available[0];
     if (!track?.baseUrl) {
       return { platform: "youtube", kind: "captionTracks", language: "", source: "page-state", href: location.href, cues: [] };
     }
@@ -408,6 +435,36 @@
     };
   }
 
+  function youtubeCaptionVideoId() {
+    if (location.pathname === "/watch") return new URLSearchParams(location.search).get("v");
+    return /^\/(?:embed|shorts)\/([^/]+)/.exec(location.pathname)?.[1] || "";
+  }
+
+  function youtubeCaptionResponseUrl(rawUrl) {
+    if (!rawUrl?.includes("/api/timedtext")) return null;
+    const url = new URL(rawUrl, location.href);
+    if (!/(^|\.)youtube(-nocookie)?\.com$/i.test(location.hostname) ||
+        url.origin !== new URL(location.href).origin || url.pathname !== "/api/timedtext" ||
+        url.searchParams.get("fmt") !== "json3" || !url.searchParams.get("lang")) return null;
+    const videoId = youtubeCaptionVideoId();
+    return videoId && url.searchParams.get("v") === videoId ? url : null;
+  }
+
+  function rememberYoutubePlayerCaptions(url, json) {
+    const videoId = url.searchParams.get("v");
+    if (videoId !== youtubeCaptionVideoId()) return;
+    const cues = parseYoutubeCaptionEvents(json);
+    if (!cues.length) return;
+    youtubePlayerCaptions = {
+      videoId,
+      payload: {
+        platform: "youtube", kind: "captionTracks", source: "caption-track",
+        language: url.searchParams.get("tlang") || url.searchParams.get("lang"), cues
+      }
+    };
+    scanSoftCaptions();
+  }
+
   async function fetchYoutubeSoftCaptionCues(baseUrl) {
     try {
       const url = new URL(String(baseUrl), location.href);
@@ -420,19 +477,20 @@
       if (!text) {
         return [];
       }
-      const json = originalJsonParse(text);
-      return (Array.isArray(json?.events) ? json.events : []).map(event => {
-        const startMs = Number(event?.tStartMs);
-        const durationMs = Math.max(0, Number(event?.dDurationMs) || 0);
-        return {
-          start: startMs / 1000,
-          end: (startMs + durationMs) / 1000,
-          text: (Array.isArray(event?.segs) ? event.segs : []).map(seg => String(seg?.utf8 || "")).join("")
-        };
-      });
+      return parseYoutubeCaptionEvents(originalJsonParse(text));
     } catch {
       return [];
     }
+  }
+
+  function parseYoutubeCaptionEvents(json) {
+    return (Array.isArray(json?.events) ? json.events : []).flatMap(event => {
+      const start = Number(event?.tStartMs) / 1000;
+      const duration = Number(event?.dDurationMs) / 1000;
+      const text = (Array.isArray(event?.segs) ? event.segs : []).map(seg => String(seg?.utf8 || "")).join("");
+      return Number.isFinite(start) && duration > 0 && Number.isFinite(duration) && text.trim()
+        ? [{ start, end: start + duration, text }] : [];
+    });
   }
 
   function readHtml5SoftCaptions() {
@@ -997,6 +1055,13 @@
 
   function inspectResponse(response) {
     const contentType = response.headers?.get("content-type") || "";
+    const captionUrl = response.ok && youtubeCaptionResponseUrl(response.url);
+    if (captionUrl) {
+      readResponseTextWithinLimit(response.clone(), MAX_TEXT_RESPONSE_INSPECTION_BYTES)
+        .then(text => { if (text) rememberYoutubePlayerCaptions(captionUrl, originalJsonParse(text)); })
+        .catch(() => {});
+      return;
+    }
     if (shouldInspectTextResponse(response.url, contentType, response.headers?.get("content-length") || "")) {
       readResponseTextWithinLimit(response.clone(), MAX_TEXT_RESPONSE_INSPECTION_BYTES)
         .then(text => inspectText(text, response.url, "fetch-body"))

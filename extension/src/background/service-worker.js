@@ -10,6 +10,7 @@ import { FuguangSoftCaptions } from "./soft-captions.js";
 import { FuguangBrowserTranslationPipeline } from "./browser-translation-pipeline.js";
 import { FuguangJobStore } from "./job-store.js";
 import { FuguangMediaHeaderRules } from "./media-header-rules.js";
+import { FuguangMseTapCollector } from "./mse-tap-collector.js";
 import { FuguangShortVideoMediaAdapter } from "./site-adapters/short-video-media-adapter.js";
 import { FuguangJobContract } from "../shared/job-contract.js";
 import { FuguangTaskRuntimeProtocol } from "../shared/task-runtime-protocol.js";
@@ -197,6 +198,8 @@ const MESSAGE = {
   PAGE_MEDIA_FOUND: "FUGUANG_PAGE_MEDIA_FOUND",
   PAGE_CONTEXT_FOUND: "FUGUANG_PAGE_CONTEXT_FOUND",
   PAGE_SOFT_CAPTIONS: "FUGUANG_PAGE_SOFT_CAPTIONS",
+  MSE_TAP_AUDIO: "FUGUANG_MSE_TAP_AUDIO",
+  MSE_TAP_CONTROL: "FUGUANG_MSE_TAP_CONTROL",
   ATTACH_VTT: "FUGUANG_ATTACH_VTT",
   ATTACH_VTT_TEXT: "FUGUANG_ATTACH_VTT_TEXT",
   DETACH_PRELOAD_VTT: "FUGUANG_DETACH_PRELOAD_VTT",
@@ -248,6 +251,9 @@ const WEB_FFMPEG_AUDIO_CACHE_MIN_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 const BROWSER_JOB_LEDGER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const SOFT_CAPTION_PROBE_WINDOW_MS = 2500;
 const SOFT_CAPTION_PROBE_POLL_MS = 250;
+// A YouTube caption track can be listed before its timedtext cues finish fetching;
+// keep the probe open for the fetch instead of falling through to audio ASR.
+const SOFT_CAPTION_PROBE_TRACK_WAIT_MS = 10_000;
 // Probes older than this were captured for a previous page/video on SPA feeds.
 const SOFT_CAPTION_PROBE_MAX_AGE_MS = 10_000;
 const BROWSER_JOB_EXECUTION_LEASE_MS = 30_000;
@@ -268,6 +274,13 @@ const OVERLAY_BRIDGE_SCRIPT_FILES = [
 ];
 const PAGE_SNIFFER_SCRIPT_FILES = ["src/content/page-sniffer.js"];
 const PLAYER_CONTROLS_SCRIPT_FILES = ["src/content/player-controls.js"];
+// In-page MSE audio tap (YouTube SABR workaround): MAIN-world hooks capture the
+// audio fragments the player appends; the ISOLATED bridge validates and relays
+// them to the service worker. Both stay dormant until a job starts the tap.
+const MSE_TAP_SCRIPT_ID = "fuguang-mse-tap";
+const MSE_TAP_SCRIPT_FILES = ["src/content/mse-tap.js"];
+const MSE_TAP_BRIDGE_SCRIPT_ID = "fuguang-mse-tap-bridge";
+const MSE_TAP_BRIDGE_SCRIPT_FILES = ["src/content/mse-tap-bridge.js"];
 // Only http(s) pages can receive content scripts; file:// local jobs go through the panel/offscreen instead.
 const ALLOWED_SITE_SCRIPT_REGISTRATIONS = [
   {
@@ -284,6 +297,20 @@ const ALLOWED_SITE_SCRIPT_REGISTRATIONS = [
     id: PLAYER_CONTROLS_SCRIPT_ID,
     js: PLAYER_CONTROLS_SCRIPT_FILES,
     world: "ISOLATED"
+  },
+  {
+    id: MSE_TAP_SCRIPT_ID,
+    js: MSE_TAP_SCRIPT_FILES,
+    world: "MAIN",
+    allFrames: false,
+    siteIds: ["youtube"]
+  },
+  {
+    id: MSE_TAP_BRIDGE_SCRIPT_ID,
+    js: MSE_TAP_BRIDGE_SCRIPT_FILES,
+    world: "ISOLATED",
+    allFrames: false,
+    siteIds: ["youtube"]
   }
 ];
 const LEGACY_CAPTION_TOP_RATIO_KEY = "captionTopRatio";
@@ -794,6 +821,8 @@ async function handleMessage(message, sender) {
     case MESSAGE.PAGE_SOFT_CAPTIONS:
       updateTabSoftCaptionProbe(sender.tab?.id, message.softCaptions);
       return {};
+    case MESSAGE.MSE_TAP_AUDIO:
+      return applyMseTapAudio(message, sender);
     case MESSAGE.OFFSCREEN_WEB_FFMPEG_PROGRESS:
       return applyOffscreenWebFfmpegProgress(message);
     case MESSAGE.OFFSCREEN_WEB_FFMPEG_CHUNK_READY:
@@ -914,7 +943,7 @@ function refreshBrowserPreloadJobForStatus(job) {
 
 async function activatePage(tabId) {
   if (!tabId) {
-    throw new Error("没有可用的当前标签页。");
+    throw new Error("Không có tab hiện tại nào dùng được.");
   }
   await injectPageScript(tabId, ["src/content/subtitle-preset-resolver.js", "src/content/cinema-dimmer.js", "src/content/subtitle-overlay.js"], { allFrames: true });
   await injectPageScript(tabId, ["src/content/media-bridge.js"], { allFrames: true });
@@ -1007,12 +1036,12 @@ function canUseWebFfmpegExtraction(candidate) {
 
 async function startPreload(tabId, candidate, options = {}) {
   if (!candidate?.url) {
-    throw new Error("请先选择一个媒体源。");
+    throw new Error("Hãy chọn một nguồn media trước.");
   }
   const state = getState(tabId);
   const preloadCandidate = resolvePreloadCandidateForStart(state, candidate);
   if (isIgnoredMediaUrl(preloadCandidate.url)) {
-    throw new Error("这个候选是播放器占位媒体，不是真实视频源。请刷新候选列表后选择真实媒体。");
+    throw new Error("Ứng viên này là media placeholder của trình phát, không phải nguồn video thật. Hãy làm mới danh sách ứng viên rồi chọn media thật.");
   }
   const now = Date.now();
   if (Number(state.preloadStartLockUntil || 0) > now) {
@@ -1020,7 +1049,7 @@ async function startPreload(tabId, candidate, options = {}) {
       preload: state.preload || "submitting",
       job: state.preloadJob || null,
       duplicated: true,
-      message: "正在提交任务，已忽略重复点击。"
+      message: "Đang gửi tác vụ; đã bỏ qua lần bấm trùng."
     };
   }
   state.preloadStartLockUntil = now + 2500;
@@ -1064,16 +1093,44 @@ async function startBestPreload(tabId, selectedCandidate = null, options = {}) {
   await refreshTabInfo(tabId);
   const candidate = selectedCandidate?.url ? selectedCandidate : getDisplayCandidates(tabId)[0];
   if (!candidate) {
-    throw new Error("还没有发现可抽取的媒体源。请先播放或刷新页面后重试。");
+    // Platform captions alone can drive a translation job; a media candidate is
+    // only needed for audio extraction (streaming-throttled pages still have captions).
+    const captionOnly = await startCaptionOnlyPreload(tabId, options);
+    if (captionOnly) {
+      return captionOnly;
+    }
+    throw new Error("Chưa phát hiện nguồn media nào để trích xuất. Hãy phát video hoặc tải lại trang rồi thử lại.");
   }
+
   return startPreload(tabId, candidate, options);
+}
+
+async function startCaptionOnlyPreload(tabId, options = {}) {
+  if (options.forceAsr) {
+    return null;
+  }
+  const state = getState(tabId);
+  const now = Date.now();
+  if (Number(state.preloadStartLockUntil || 0) > now) {
+    return null;
+  }
+  state.preloadStartLockUntil = now + 2500;
+  const pageUrl = state.page?.url || state.context?.href || "";
+  if (!/^https?:\/\//i.test(pageUrl)) {
+    return null;
+  }
+  const modelConfig = await getModelConfig();
+  await detachPreloadVtt(tabId);
+  const candidate = { url: pageUrl, pageUrl };
+  const metadata = buildPreloadMetadata(candidate, state, pageUrl);
+  return startSoftCaptionPreload(tabId, candidate, state, pageUrl, metadata, modelConfig);
 }
 
 async function startBrowserPreload(tabId, candidate, metadata, modelConfig) {
   await browserJobRecoveryPromise;
   const extractionCandidate = resolveAudioSourceExecutionCandidate(candidate);
   if (!canUseWebFfmpegExtraction(extractionCandidate)) {
-    throw new Error("当前媒体源暂不支持浏览器内预加载。请选择 HLS、DASH 或直连音视频源。");
+    throw new Error("Nguồn media hiện tại chưa hỗ trợ preload trong trình duyệt. Hãy chọn nguồn HLS, DASH hoặc audio/video trực tiếp.");
   }
   const executionMetadata = buildExecutionMetadata(metadata, candidate, extractionCandidate);
   validateBrowserPreloadModelConfig(modelConfig);
@@ -1145,6 +1202,17 @@ async function startBrowserPreload(tabId, candidate, metadata, modelConfig) {
     pipeline: usesFunAsr ? "funasr" : "browser"
   };
   browserPreloadJobs.set(jobId, record);
+  // YouTube googlevideo URLs cannot be fetched by the extension (SABR 403):
+  // take audio from the in-page MSE tap; the URL flow stays as fallback.
+  if (candidateLooksLikeYouTube(extractionCandidate) || candidateLooksLikeYouTube(candidate)) {
+    record.useMseTap = true;
+    record.mseTapCollector = FuguangMseTapCollector.createCollector();
+    record.mseTapActive = await activateMseTapForRecord(record);
+    if (!record.mseTapActive) {
+      record.useMseTap = false;
+      record.mseTapCollector = null;
+    }
+  }
   publishBrowserPreloadJob(record);
   await flushBrowserJobMirror(jobId).catch(() => null);
   job.status = "running";
@@ -1175,15 +1243,35 @@ async function startSoftCaptionPreload(tabId, candidate, state, pageUrl, metadat
 }
 
 async function waitForSoftCaptionProbe(tabId) {
-  const deadline = Date.now() + SOFT_CAPTION_PROBE_WINDOW_MS;
+  const hardDeadline = Date.now() + SOFT_CAPTION_PROBE_WINDOW_MS + SOFT_CAPTION_PROBE_TRACK_WAIT_MS;
+  let deadline = Date.now() + SOFT_CAPTION_PROBE_WINDOW_MS;
   while (Date.now() < deadline) {
     const probe = readCurrentSoftCaptionProbe(tabId);
     if (probe) {
       return probe;
     }
+    // A caption track exists but its cues are still being fetched (same-origin
+    // timedtext): keep the probe open instead of falling through to audio ASR.
+    if (deadline - Date.now() < SOFT_CAPTION_PROBE_WINDOW_MS / 2 &&
+        softCaptionProbeHasPendingTrack(tabId) &&
+        deadline + SOFT_CAPTION_PROBE_TRACK_WAIT_MS <= hardDeadline) {
+      deadline = Date.now() + SOFT_CAPTION_PROBE_TRACK_WAIT_MS;
+    }
     await new Promise(resolve => setTimeout(resolve, SOFT_CAPTION_PROBE_POLL_MS));
   }
   return readCurrentSoftCaptionProbe(tabId);
+}
+
+function softCaptionProbeHasPendingTrack(tabId) {
+  const state = getState(tabId);
+  const probe = state.softCaptionProbe;
+  if (!probe || !Array.isArray(probe.payloads)) {
+    return false;
+  }
+  if (probe.receivedAt && Date.now() - probe.receivedAt > SOFT_CAPTION_PROBE_MAX_AGE_MS) {
+    return false;
+  }
+  return probe.payloads.some(item => item?.pendingTrack);
 }
 
 function readCurrentSoftCaptionProbe(tabId) {
@@ -1367,6 +1455,7 @@ function failBrowserPreloadJob(record, error) {
   if (!isCurrentBrowserPreloadRecord(record) || isBrowserJobCancelled(record)) {
     return;
   }
+  stopMseTapForRecord(record).catch(() => null);
   // Expired signed feed URLs (HTTP 403/410) get exactly one fresh re-query. The per-record
   // flag keeps the retry itself from re-entering; the tab-level timestamp keeps the retry's
   // NEW record from chaining another retry when URLs keep expiring (5-minute window).
@@ -1443,12 +1532,12 @@ function resolveAudioSourceExecutionCandidate(candidate = {}) {
   }
   if (inputType === "mse-fragments") {
     if (!candidate.sourcePlanTrusted) {
-      throw new Error("媒体源执行计划已过期或未通过后台校验。请刷新媒体源后重试。");
+      throw new Error("Kế hoạch thực thi nguồn media đã hết hạn hoặc không qua xác minh nền. Hãy làm mới nguồn media rồi thử lại.");
     }
     const mseFragments = normalizeMseFfmpegFragments(input.fragments);
     if (!mseFragments.some(fragment => fragment.segmentType === "init") ||
         !mseFragments.some(fragment => fragment.segmentType !== "init")) {
-      throw new Error("MSE/fMP4 媒体源缺少可执行的初始化片段或媒体片段。请刷新媒体源后重试。");
+      throw new Error("Nguồn MSE/fMP4 thiếu init segment hoặc media segment để chạy. Hãy làm mới nguồn media rồi thử lại.");
     }
     return {
       ...candidate,
@@ -1467,7 +1556,7 @@ function resolveAudioSourceExecutionCandidate(candidate = {}) {
   }
   if (inputType === "dash") {
     if (!candidate.sourcePlanTrusted) {
-      throw new Error("媒体源执行计划已过期或未通过后台校验。请刷新媒体源后重试。");
+      throw new Error("Kế hoạch thực thi nguồn media đã hết hạn hoặc không qua xác minh nền. Hãy làm mới nguồn media rồi thử lại.");
     }
     const dashFragments = normalizeMseFfmpegFragments(input.fragments);
     return {
@@ -1489,10 +1578,10 @@ function resolveAudioSourceExecutionCandidate(candidate = {}) {
     return candidate;
   }
   if (!candidate.sourcePlanTrusted) {
-    throw new Error("媒体源执行计划已过期或未通过后台校验。请刷新媒体源后重试。");
+    throw new Error("Kế hoạch thực thi nguồn media đã hết hạn hoặc không qua xác minh nền. Hãy làm mới nguồn media rồi thử lại.");
   }
   if (!["hls", "direct"].includes(inputType)) {
-    throw new Error("当前媒体源计划暂不支持浏览器内预加载执行。请选择 HLS 或直连音频源。");
+    throw new Error("Kế hoạch nguồn media hiện tại chưa hỗ trợ chạy preload trong trình duyệt. Hãy chọn nguồn HLS hoặc audio trực tiếp.");
   }
   const classified = classifyUrl(url) || {};
   const hlsAudioCandidateUrls = normalizeHttpUrlList(input.audioCandidateUrls);
@@ -1712,15 +1801,15 @@ function sourcePlanUnsupportedMessage(plan = {}) {
   const warning = (Array.isArray(plan.warnings) ? plan.warnings : [])
     .find(item => item?.message);
   if (warning?.code === "requires-signature-deciphering") {
-    return "当前媒体源需要播放器签名解密，浏览器内预加载暂不支持。";
+    return "Nguồn media hiện tại cần chữ ký player để giải mã; preload trong trình duyệt chưa hỗ trợ.";
   }
   if (warning?.message) {
     return warning.message;
   }
   if (plan.executable === false) {
-    return "当前媒体源已识别，但还不能在浏览器内直接执行抽取。";
+    return "Đã nhận dạng nguồn media nhưng chưa chạy trích xuất trực tiếp trong trình duyệt được.";
   }
-  return "当前媒体源暂不支持浏览器内预加载执行。";
+  return "Nguồn media hiện tại chưa hỗ trợ chạy preload trong trình duyệt.";
 }
 
 function validateBrowserPreloadModelConfig(modelConfig) {
@@ -1728,8 +1817,8 @@ function validateBrowserPreloadModelConfig(modelConfig) {
   const needsModel = browserAsrProviderNeedsModel(asr);
   if (!asr.baseUrl || !asr.apiKey || (needsModel && !asr.model)) {
     throw new Error(needsModel
-      ? "浏览器内预加载需要完整的在线 ASR 配置：接口地址、模型名称和 API 密钥。"
-      : "浏览器内预加载需要完整的 xAI ASR 配置：接口地址和 API 密钥。");
+      ? "Preload trong trình duyệt cần cấu hình ASR online đầy đủ: địa chỉ API, tên model và API key."
+      : "Preload trong trình duyệt cần cấu hình xAI ASR đầy đủ: địa chỉ API và API key.");
   }
 }
 
@@ -1821,12 +1910,12 @@ async function runBrowserPreloadJob(jobId, expectedRecord = null) {
     record.offscreenExecution = false;
     record.job.status = "interrupted";
     record.job.stage = "interrupted";
-    record.job.error = "后台识别暂时不可用，已保留抽取音频，请重试。";
+    record.job.error = "ASR nền tạm thời không khả dụng; đã giữ audio đã trích xuất, hãy thử lại.";
     record.job.updatedAt = Date.now();
     record.job.translation = {
       ...record.job.translation,
       status: "interrupted",
-      message: "等待后台识别"
+      message: "Đang chờ ASR nền"
     };
     publishBrowserPreloadJob(record);
     await flushBrowserJobMirror(record.job.id).catch(() => null);
@@ -1919,12 +2008,12 @@ async function runBrowserFunAsrPreloadJob(jobId, expectedRecord = null) {
   record.offscreenExecution = false;
   record.job.status = "interrupted";
   record.job.stage = "interrupted";
-  record.job.error = "Fun-ASR 后台识别暂时不可用，已保留抽取音频，请重试。";
+  record.job.error = "ASR nền Fun-ASR tạm thời không khả dụng; đã giữ audio đã trích xuất, hãy thử lại.";
   record.job.updatedAt = Date.now();
   record.job.translation = {
     ...record.job.translation,
     status: "interrupted",
-    message: "等待后台识别"
+    message: "Đang chờ ASR nền"
   };
   publishBrowserPreloadJob(record);
   await flushBrowserJobMirror(record.job.id).catch(() => null);
@@ -2011,6 +2100,136 @@ function enqueueBrowserMediaExtraction(task) {
   return result;
 }
 
+// YouTube SABR/PO-token protection rejects replayed googlevideo URLs with 403,
+// so YouTube jobs take their audio from the in-page MSE tap instead (see
+// docs/mse-tap-youtube-design.md): the tap decodes the audio SourceBuffer the
+// player already fetched and posts 16 kHz PCM chunks; the collector merges them
+// into a WAV that replaces the download step of the normal extraction flow.
+function candidateLooksLikeYouTube(candidate = {}) {
+  const url = String(candidate.url || candidate.pageUrl || "");
+  const pageUrl = String(candidate.pageUrl || candidate.initiator || "");
+  if (/(^|\.)googlevideo\.com$/i.test(safeHostname(url)) && /\/videoplayback/i.test(url)) {
+    return true;
+  }
+  return /(^|\/\/)(www\.|m\.)?youtube\.com\b/i.test(pageUrl);
+}
+
+function safeHostname(rawUrl) {
+  try {
+    return new URL(String(rawUrl || "")).hostname || "";
+  } catch {
+    return "";
+  }
+}
+
+async function activateMseTapForRecord(record) {
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId: record.tabId, allFrames: false },
+      files: ["src/content/mse-tap-bridge.js"]
+    });
+    await chrome.tabs.sendMessage(record.tabId, {
+      type: MESSAGE.MSE_TAP_CONTROL,
+      action: "start"
+    }, { frameId: 0 });
+    return true;
+  } catch (error) {
+    console.debug("[mse-tap] activation failed", error?.message || error);
+    return false;
+  }
+}
+
+async function stopMseTapForRecord(record) {
+  if (!record?.useMseTap) {
+    return;
+  }
+  record.mseTapActive = false;
+  record.mseTapCollector = null;
+  await chrome.tabs.sendMessage(record.tabId, {
+    type: MESSAGE.MSE_TAP_CONTROL,
+    action: "stop"
+  }, { frameId: 0 }).catch(() => null);
+}
+
+function findActiveMseTapRecord(tabId) {
+  if (tabId === undefined || tabId === null) {
+    return null;
+  }
+  for (const record of browserPreloadJobs.values()) {
+    if (record.tabId === tabId && record.useMseTap &&
+        ["queued", "running"].includes(String(record.job?.status || ""))) {
+      return record;
+    }
+  }
+  return null;
+}
+
+function applyMseTapAudio(message, sender) {
+  if (sender?.frameId !== undefined && sender.frameId !== 0) {
+    return {};
+  }
+  const record = findActiveMseTapRecord(sender?.tab?.id);
+  if (!record || !record.mseTapCollector) {
+    return {};
+  }
+  FuguangMseTapCollector.collectorAppendChunk(record.mseTapCollector, {
+    t: message.t,
+    seconds: message.seconds,
+    pcmB64: message.pcmB64,
+    reset: message.reset
+  });
+  return {};
+}
+
+const MSE_TAP_MIN_COVERED_SECONDS = 5;
+const MSE_TAP_STALL_MS = 15_000;
+
+// Waits until the tap has audio covering the video (or playback stalled near
+// the end), then hands back a WAV in the Web FFmpeg audio cache. Returns null
+// when the tap produced too little audio and the URL flow should try its luck.
+async function collectMseTapWav(record) {
+  const collector = record.mseTapCollector;
+  if (!collector) {
+    return null;
+  }
+  const duration = pickFinite(record.metadata?.duration, record.job?.extract?.duration);
+  const target = Number.isFinite(duration) && duration > 0 ? duration - 1 : Infinity;
+  let lastCovered = -1;
+  let lastGrowthAt = Date.now();
+  while (!isBrowserJobCancelled(record)) {
+    const covered = FuguangMseTapCollector.coveredSeconds(collector);
+    const until = FuguangMseTapCollector.coveredUntil(collector);
+    const stalled = Date.now() - lastGrowthAt >= MSE_TAP_STALL_MS;
+    if (covered >= MSE_TAP_MIN_COVERED_SECONDS &&
+        (covered >= target || (covered >= until - 0.1 && stalled))) {
+      break;
+    }
+    if (covered > lastCovered + 0.01) {
+      lastCovered = covered;
+      lastGrowthAt = Date.now();
+      if (Number.isFinite(target) && target > 0) {
+        record.job.extract.progress = Math.min(48, Math.round((covered / target) * 48));
+        publishBrowserPreloadJob(record);
+      }
+    } else if (stalled) {
+      break;
+    }
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+  if (isBrowserJobCancelled(record)) {
+    throw browserAbortError("MSE tap collection cancelled");
+  }
+  const wav = FuguangMseTapCollector.pcm16ToWav(collector);
+  if (!wav || FuguangMseTapCollector.coveredSeconds(collector) < MSE_TAP_MIN_COVERED_SECONDS) {
+    return null;
+  }
+  const cacheUrl = `${WEB_FFMPEG_AUDIO_CACHE_ORIGIN}${WEB_FFMPEG_AUDIO_CACHE_PREFIX}/${record.job.id}/mse-tap.wav`;
+  const cache = await caches.open(WEB_FFMPEG_AUDIO_CACHE);
+  await cache.put(cacheUrl, new Response(wav, { headers: { "content-type": "audio/wav" } }));
+  record.mseTapCollector = null;
+  return cacheUrl;
+}
+
 function extractCandidateAudioInBrowser(record) {
   return enqueueBrowserMediaExtraction(() => {
     if (isBrowserJobCancelled(record)) {
@@ -2025,39 +2244,45 @@ async function extractCandidateAudioInBrowserNow(record) {
   const webFfmpeg = await getWebFfmpegConfig();
   const candidate = record.candidate;
   const pageUrl = candidate.pageUrl || record.metadata?.pageUrl || record.metadata?.url || candidate.initiator || "";
-  const headerRuleUrls = [
-    candidate.url,
-    candidate.originalSourceUrl,
-    ...(candidate.hlsAudioCandidateUrls || []),
-    ...(candidate.dashFragments || []).map(fragment => fragment.url)
-  ];
-  await runMediaHeaderRuleRecovery();
-  const acquiredHeaderRule = await acquireMediaHeaderLease({
-    sourceUrls: headerRuleUrls,
-    pageUrl,
-    jobId: record.job.id,
-    runToken: record.runToken
-  });
-  const mediaHeaderLease = acquiredHeaderRule?.lease || null;
+  let mediaHeaderLease = null;
   let response;
   try {
+    // YouTube: audio comes from the in-page MSE tap; the URL flow cannot fetch
+    // googlevideo (SABR 403). A tap that produced nothing falls back to the URL.
+    const mseTapCacheUrl = record.useMseTap && record.mseTapActive
+      ? await collectMseTapWav(record)
+      : null;
+    const headerRuleUrls = mseTapCacheUrl ? [] : [
+      candidate.url,
+      candidate.originalSourceUrl,
+      ...(candidate.hlsAudioCandidateUrls || []),
+      ...(candidate.dashFragments || []).map(fragment => fragment.url)
+    ];
+    await runMediaHeaderRuleRecovery();
+    const acquiredHeaderRule = headerRuleUrls.length ? await acquireMediaHeaderLease({
+      sourceUrls: headerRuleUrls,
+      pageUrl,
+      jobId: record.job.id,
+      runToken: record.runToken
+    }) : null;
+    mediaHeaderLease = acquiredHeaderRule?.lease || null;
     response = await chrome.runtime.sendMessage({
       type: MESSAGE.OFFSCREEN_WEB_FFMPEG_EXTRACT_AUDIO,
       tabId: record.tabId,
       webFfmpegUrl: webFfmpeg.url,
-      sourceUrl: candidate.url,
+      sourceUrl: mseTapCacheUrl || candidate.url,
       originalSourceUrl: candidate.originalSourceUrl || record.selectedCandidate?.url || "",
       localMediaFileKey: candidate.localMediaFileKey || record.selectedCandidate?.localMediaFileKey || "",
       localMediaFileName: candidate.localMediaFileName || record.selectedCandidate?.localMediaFileName || "",
       localMediaFileSize: candidate.localMediaFileSize || record.selectedCandidate?.localMediaFileSize || 0,
       localMediaFileLastModified: candidate.localMediaFileLastModified || record.selectedCandidate?.localMediaFileLastModified || 0,
       hlsAudioCandidateUrls: candidate.hlsAudioCandidateUrls || [],
-      kind: candidate.kind || "",
-      ext: candidate.ext || "",
+      kind: mseTapCacheUrl ? "audio" : (candidate.kind || ""),
+      ext: mseTapCacheUrl ? "wav" : (candidate.ext || ""),
       requestHeaders: candidate.requestHeaders || null,
       requestHeadersByOrigin: sanitizeRequestHeadersByOrigin(candidate.requestHeadersByOrigin),
-      fileName: candidate.fileName || candidate.filename || filenameFromUrl(candidate.url),
-      mime: candidate.contentType || candidate.mime || "",
+      fileName: mseTapCacheUrl ? "mse-tap.wav" : (candidate.fileName || candidate.filename || filenameFromUrl(candidate.url)),
+      mime: mseTapCacheUrl ? "audio/wav" : (candidate.contentType || candidate.mime || ""),
       pageUrl,
       initiator: candidate.initiator || "",
       duration: isMpegTsSegmentCandidate(candidate)
@@ -2073,15 +2298,17 @@ async function extractCandidateAudioInBrowserNow(record) {
       cacheNamespace: record.job.id,
       jobId: record.job.id,
       runToken: record.runToken,
-      mediaHeaderLease
+      mediaHeaderLease,
+      mseTapCacheUrl
     });
   } finally {
     if (mediaHeaderLease) {
       await releaseMediaHeaderLease(mediaHeaderLease).catch(() => null);
     }
+    await stopMseTapForRecord(record);
   }
   if (!response?.ok) {
-    throw new Error(response?.error || "Web FFmpeg 音频提取失败。");
+    throw new Error(response?.error || "Trích xuất audio bằng Web FFmpeg thất bại.");
   }
   return response.result || {};
 }
@@ -2182,7 +2409,7 @@ async function applyOffscreenWebFfmpegCompleted(message) {
     return {
       accepted: false,
       retryable: Boolean(headerRelease.retryable),
-      error: headerRelease.error || headerRelease.reason || "媒体请求头临时规则释放失败。"
+      error: headerRelease.error || headerRelease.reason || "Giải phóng rule tạm của media header thất bại."
     };
   }
   await browserJobRecoveryPromise;
@@ -2288,7 +2515,7 @@ async function applyOffscreenWebFfmpegFailed(message) {
     return {
       accepted: false,
       retryable: Boolean(headerRelease.retryable),
-      error: headerRelease.error || headerRelease.reason || "媒体请求头临时规则释放失败。"
+      error: headerRelease.error || headerRelease.reason || "Giải phóng rule tạm của media header thất bại."
     };
   }
   await browserJobRecoveryPromise;
@@ -2303,7 +2530,7 @@ async function applyOffscreenWebFfmpegFailed(message) {
   if (record.job?.extract?.status === "completed") {
     return { accepted: true, duplicate: true };
   }
-  failBrowserPreloadJob(record, new Error(message?.error || "Web FFmpeg 音频提取失败。"));
+  failBrowserPreloadJob(record, new Error(message?.error || "Trích xuất audio bằng Web FFmpeg thất bại."));
   await flushBrowserJobMirror(record.job.id).catch(() => null);
   await wakeOffscreenBrowserJob(record, "extraction-failed");
   return { accepted: false, failed: true, error: record.job.error || "" };
@@ -2770,7 +2997,7 @@ function completeBrowserAsrChunkForGroup(record, chunk, sourceSegments, error = 
   }
   updateChunkStatus(record, group.index, {
     stage: "asr",
-    status: "识别",
+    status: "asr",
     attempts: Math.max(1, record.job.translation.chunkStatuses[group.index]?.attempts || 1),
     sourceCount: group.sourceSegments.length,
     asrFailures: group.failed,
@@ -2786,11 +3013,11 @@ function browserAsrChunkTimeRangeText(chunk) {
 }
 
 function browserAsrGroupProgressMessage(group, chunk) {
-  const suffix = group.failed ? ` · ${group.failed} 失败` : "";
+  const suffix = group.failed ? ` · ${group.failed} lỗi` : "";
   if (group.completed >= group.total) {
-    return `识别完成${suffix}`;
+    return `ASR xong${suffix}`;
   }
-  return `识别到 ${formatVttTimestamp(browserAudioChunkCoreEnd(chunk))}${suffix}`;
+  return `Đã nhận dạng tới ${formatVttTimestamp(browserAudioChunkCoreEnd(chunk))}${suffix}`;
 }
 
 function maybeFinalizeBrowserTranslationGroup(record, group) {
@@ -2804,13 +3031,13 @@ function maybeFinalizeBrowserTranslationGroup(record, group) {
     group.translationQueued = true;
     updateChunkStatus(record, group.index, {
       stage: "failed",
-      status: "失败",
+      status: "failed",
       asrRequired: false,
       sourceCount: existingSourceSegments.length,
       translatedCount: existingTranslatedSegments.length,
       asrFailures: group.failed,
       asrErrors: group.errors.slice(0, 5),
-      error: group.errors[0] || "这个识别分段没有可用原文。"
+      error: group.errors[0] || "Đoạn nhận dạng này không có lời gốc nào dùng được."
     });
     publishBrowserSubtitle(record);
     return true;
@@ -2821,13 +3048,13 @@ function maybeFinalizeBrowserTranslationGroup(record, group) {
     record.translatedSegmentsByChunk.set(group.index, []);
     updateChunkStatus(record, group.index, {
       stage: "completed",
-      status: "完成",
+      status: "done",
       asrRequired: false,
       sourceCount: 0,
       translatedCount: 0,
       asrFailures: 0,
       asrErrors: [],
-      message: "无语音"
+      message: "Không có giọng nói"
     });
     publishBrowserSubtitle(record);
     return true;
@@ -2835,13 +3062,14 @@ function maybeFinalizeBrowserTranslationGroup(record, group) {
   group.translationQueued = true;
   updateChunkStatus(record, group.index, {
     stage: "asr_done",
-    status: "待翻译",
+    status: "pending-translate",
     asrRequired: false,
     sourceCount: sourceSegments.length,
     asrFailures: group.failed,
     asrErrors: group.errors.slice(0, 5),
-    error: group.failed ? `有 ${group.failed} 个识别音频分段失败，先翻译可用原文。` : "",
-    message: `原文 ${sourceSegments.length}${group.empty ? ` · 跳过 ${group.empty} 个无语音分段` : ""}`
+    error: group.failed ? `Có ${group.failed} đoạn audio ASR lỗi, sẽ dịch phần lời gốc còn lại.` : "",
+    emptyCount: group.empty,
+    message: ""
   });
   publishBrowserSubtitle(record);
   enqueueAsyncQueue(record.browserTranslationQueue, {
@@ -2967,18 +3195,18 @@ async function processBrowserAsrChunk(record, chunk, options = {}) {
   const current = record.job.translation.chunkStatuses[group.index] || {};
   updateChunkStatus(record, group.index, {
     stage: "asr",
-    status: "识别",
+    status: "asr",
     attempts: Math.max(1, current.attempts || 1),
     error: "",
-    message: `识别 ${browserAsrChunkTimeRangeText(chunk)}`
+    message: `ASR ${browserAsrChunkTimeRangeText(chunk)}`
   });
   if (shouldSkipBrowserAsrChunk(chunk)) {
     updateChunkStatus(record, group.index, {
       stage: "asr",
-      status: "跳过",
+      status: "skipped",
       attempts: Math.max(1, current.attempts || 1),
       error: "",
-      message: `跳过无语音 ${browserAsrChunkTimeRangeText(chunk)}`
+      message: `Bỏ qua đoạn không giọng nói ${browserAsrChunkTimeRangeText(chunk)}`
     });
     markBrowserAudioChunkAsrResult(chunk, [], null);
     completeBrowserAsrChunkForGroup(record, chunk, []);
@@ -2986,12 +3214,12 @@ async function processBrowserAsrChunk(record, chunk, options = {}) {
   }
   updateChunkStatus(record, group.index, {
     stage: "asr_inflight",
-    status: "识别",
+    status: "asr",
     attempts: Math.max(1, current.attempts || 1),
     error: "",
-    message: `识别请求已提交前检查点 · ${browserAsrChunkTimeRangeText(chunk)}`
+    message: `Checkpoint trước khi gửi yêu cầu ASR · ${browserAsrChunkTimeRangeText(chunk)}`
   });
-  await checkpointBrowserPaidRequest(options, "onAsrStartCheckpoint", "识别请求状态持久化失败。");
+  await checkpointBrowserPaidRequest(options, "onAsrStartCheckpoint", "Lưu trạng thái yêu cầu ASR thất bại.");
   let sourceSegments;
   try {
     sourceSegments = await transcribeBrowserAudioChunk(chunk, record.modelConfig.asr, {
@@ -3069,14 +3297,14 @@ async function processBrowserTranslationChunk(record, chunk, sourceSegments, opt
   const attempt = current.attempts || 1;
   updateChunkStatus(record, chunk.index, {
     stage: "translation",
-    status: "翻译",
+    status: "translating",
     attempts: attempt,
     sourceCount: sourceSegments.length,
     targetLanguage: record.modelConfig.targetLanguage,
     error: "",
-    message: `第 ${attempt} 次尝试`
+    message: `Lần thử ${attempt}`
   });
-  await checkpointBrowserPaidRequest(options, "onTranslationStartCheckpoint", "翻译请求状态持久化失败。");
+  await checkpointBrowserPaidRequest(options, "onTranslationStartCheckpoint", "Lưu trạng thái yêu cầu dịch thất bại.");
   let translatedSegments;
   try {
     translatedSegments = await translateBrowserSegments(
@@ -3095,10 +3323,12 @@ async function processBrowserTranslationChunk(record, chunk, sourceSegments, opt
           }
           updateChunkStatus(record, chunk.index, {
             stage: "translation",
-            status: "翻译",
+            status: "translating",
             attempts: attempt,
             sourceCount: sourceSegments.length,
-            message: `第 ${attempt} 次尝试 · 第 ${progress.batchIndex}/${progress.batchTotal} 批`
+            batchIndex: progress.batchIndex,
+            batchTotal: progress.batchTotal,
+            message: ""
           });
         }
       }
@@ -3110,14 +3340,14 @@ async function processBrowserTranslationChunk(record, chunk, sourceSegments, opt
     const warningMessage = browserCompletedChunkWarningMessage(translationFailures, asrFailures);
     updateChunkStatus(record, chunk.index, {
       stage: warningMessage ? "completed_with_warnings" : "completed",
-      status: warningMessage ? "部分完成" : "完成",
+      status: warningMessage ? "partial" : "done",
       translatedCount: translatedSegments.length,
       targetLanguage: record.modelConfig.targetLanguage,
       translationFailures: translationFailures.length,
       asrFailures,
       asrErrors,
       error: warningMessage,
-      message: `原文 ${sourceSegments.length} · 译文 ${translatedSegments.length}`
+      message: ""
     });
   } catch (error) {
     if (isBrowserAbortError(error, signal) ||
@@ -3127,9 +3357,9 @@ async function processBrowserTranslationChunk(record, chunk, sourceSegments, opt
     translatedSegments = [];
     updateChunkStatus(record, chunk.index, {
       stage: "failed",
-      status: "失败",
+      status: "failed",
       translatedCount: 0,
-      error: `翻译失败，已保留原文供重试：${error.message || String(error)}`
+      error: `Dịch thất bại, đã giữ lời gốc để thử lại: ${error.message || String(error)}`
     });
   }
   if (!await isBrowserExecutionOperationActive(record, runToken, operation)) {
@@ -3223,7 +3453,7 @@ function createNoBrowserAudioChunksError(audio) {
     `file=${hasFile ? "yes" : "no"}`,
     `bytes=${bytes}`
   ];
-  return new Error(`Web FFmpeg 没有返回可处理的音频切片：${parts.join("，")}。`);
+  return new Error(`Web FFmpeg không trả về audio slice nào xử lý được: ${parts.join(", ")}.`);
 }
 
 async function getBrowserAudioChunkBuffer(file) {
@@ -3231,17 +3461,17 @@ async function getBrowserAudioChunkBuffer(file) {
     return file.buffer;
   }
   if (Array.isArray(file?.parts) && file.parts.length) {
-    throw new Error("识别音频分段仍由多个 MP3 片段组成，不能直接字节拼接上传；请重新抽取音频。");
+    throw new Error("Đoạn audio nhận dạng vẫn gồm nhiều mảnh MP3, không nối byte trực tiếp để upload được; hãy trích xuất lại audio.");
   }
   if (file?.cacheUrl) {
     const cache = await caches.open(WEB_FFMPEG_AUDIO_CACHE);
     const response = await cache.match(file.cacheUrl);
     if (!response) {
-      throw new Error("浏览器内音频缓存已失效，请重新抽取音频。");
+      throw new Error("Cache audio trong trình duyệt đã hết hiệu lực; hãy trích xuất lại audio.");
     }
     return response.arrayBuffer();
   }
-  throw new Error("识别音频分段缺少可上传的数据。");
+  throw new Error("Đoạn audio nhận dạng thiếu dữ liệu để upload.");
 }
 
 async function transcribeBrowserAudioChunk(chunk, asrConfig, options = {}) {
@@ -3258,7 +3488,7 @@ async function transcribeBrowserAudioChunk(chunk, asrConfig, options = {}) {
         ...payload
       });
       if (!response?.ok) {
-        throw new Error(response?.error || "Web FFmpeg 语音收集失败。");
+        throw new Error(response?.error || "Thu thập cửa sổ giọng nói bằng Web FFmpeg thất bại.");
       }
       return response;
     }
@@ -3302,7 +3532,7 @@ function createChunkStatus(index, stage) {
   return {
     index,
     stage,
-    status: stage === "queued" ? "排队" : stage,
+    status: stage === "queued" ? "queued" : stage,
     attempts: 0,
     sourceCount: 0,
     translatedCount: 0,
@@ -3433,12 +3663,12 @@ function browserFailureSummary(record) {
   const sourceCount = collectChunkSegments(record.sourceSegmentsByChunk || new Map()).length;
   const translatedCount = collectChunkSegments(record.translatedSegmentsByChunk || new Map()).length;
   if (!sourceCount && !translatedCount) {
-    return `有 ${failed} 个识别分段失败，没有可显示的原文；请检查 ASR 服务后重试。`;
+    return `Có ${failed} đoạn ASR lỗi, không có lời gốc để hiển thị; hãy kiểm tra dịch vụ ASR rồi thử lại.`;
   }
   if (translatedCount) {
-    return `有 ${failed} 个识别分段失败，已先显示可用字幕。`;
+    return `Có ${failed} đoạn ASR lỗi; đã hiển thị phụ đề khả dụng trước.`;
   }
-  return `有 ${failed} 个识别分段失败，已先显示可用原文。`;
+  return `Có ${failed} đoạn ASR lỗi; đã hiển thị lời gốc khả dụng trước.`;
 }
 
 function finalizeBrowserCompletionState(record) {
@@ -3460,12 +3690,12 @@ function finalizeBrowserCompletionState(record) {
 
 function browserPartialTranslationChunkMessage(failures) {
   const count = Array.isArray(failures) ? failures.length : 0;
-  return count ? `部分句子翻译失败，已显示可用译文并保留 ${count} 条原文供重试。` : "";
+  return count ? `Một số câu dịch thất bại; đã hiển thị bản dịch khả dụng và giữ ${count} câu lời gốc để thử lại.` : "";
 }
 
 function browserAsrPartialChunkMessage(count) {
   const failed = Math.max(0, Number(count || 0) || 0);
-  return failed ? `有 ${failed} 个识别音频分段失败，已翻译可用原文；可重试失败识别分段。` : "";
+  return failed ? `Có ${failed} đoạn audio ASR lỗi; đã dịch phần lời gốc khả dụng, có thể thử lại các đoạn lỗi.` : "";
 }
 
 function browserCompletedChunkWarningMessage(translationFailures, asrFailures = 0) {
@@ -3482,7 +3712,7 @@ function browserAsrPartialFailureSummary(record) {
     return "";
   }
   const failedAudioChunks = partialStatuses.reduce((sum, item) => sum + chunkStatusAsrFailureCount(item), 0);
-  return `有 ${partialStatuses.length} 个字幕分段存在 ${failedAudioChunks} 个失败音频分段，已先显示可用字幕；可重试失败识别分段。`;
+  return `Có ${partialStatuses.length} đoạn phụ đề thuộc ${failedAudioChunks} đoạn audio lỗi; đã hiển thị phụ đề khả dụng trước, có thể thử lại các đoạn ASR lỗi.`;
 }
 
 function browserPartialTranslationSummary(record) {
@@ -3493,8 +3723,8 @@ function browserPartialTranslationSummary(record) {
   }
   const failedSentences = partialStatuses.reduce((sum, item) => sum + Math.max(0, Number(item.translationFailures || 0) || 0), 0);
   return failedSentences
-    ? `有 ${partialStatuses.length} 个翻译分段只完成部分句子，${failedSentences} 条失败句子已保留原文供重试。`
-    : `有 ${partialStatuses.length} 个翻译分段只完成部分句子，失败句子已保留原文供重试。`;
+    ? `Có ${partialStatuses.length} đoạn dịch mới xong một phần câu; ${failedSentences} câu lỗi đã giữ lời gốc để thử lại.`
+    : `Có ${partialStatuses.length} đoạn dịch mới xong một phần câu; các câu lỗi đã giữ lời gốc để thử lại.`;
 }
 
 function browserCompletionAllowsAudioRelease(completion) {
@@ -3517,13 +3747,13 @@ function browserSubtitleCoverageWarning(record) {
       .filter(value => Number.isFinite(value) && value > 0)
   );
   if (!subtitleEnd) {
-    return "没有生成可显示字幕；如果视频确实没有语音可忽略，否则请确认媒体源是否完整，必要时清缓存后重新抽取。";
+    return "Không tạo được phụ đề để hiển thị; nếu video thật sự không có tiếng thì bỏ qua, còn không hãy kiểm tra nguồn media có đủ không, cần thì xoá cache và trích xuất lại.";
   }
   const uncoveredSeconds = expectedDuration - subtitleEnd;
   if (uncoveredSeconds <= 120 || subtitleEnd >= expectedDuration * 0.75) {
     return "";
   }
-  return `字幕只覆盖到 ${formatCoverageDuration(subtitleEnd)} / 预计 ${formatCoverageDuration(expectedDuration)}，覆盖明显不足；请确认媒体源是否完整，必要时清缓存后重新抽取。`;
+  return `Phụ đề chỉ phủ đến ${formatCoverageDuration(subtitleEnd)} / dự kiến ${formatCoverageDuration(expectedDuration)}, độ phủ rõ ràng thiếu; hãy kiểm tra nguồn media có đủ không, cần thì xoá cache và trích xuất lại.`;
 }
 
 function browserExpectedMediaDuration(record) {
@@ -4004,10 +4234,10 @@ async function beginBrowserJobAttempt(record, stage, options = {}) {
 
 async function beginBrowserJobAttemptUnlocked(record, stage, options = {}) {
   if (!record?.job?.id) {
-    throw new Error("任务缺少可重试的运行标识。请重新开始任务。");
+    throw new Error("Tác vụ thiếu định danh chạy để thử lại. Hãy bắt đầu lại tác vụ.");
   }
   if (record.attemptStartInFlight || ["queued", "running"].includes(String(record.job.status || ""))) {
-    throw new Error("任务正在运行，已忽略重复的重试请求。");
+    throw new Error("Tác vụ đang chạy; đã bỏ qua yêu cầu thử lại trùng.");
   }
   record.attemptStartInFlight = true;
   let rollbackRecognitionPreparation = null;
@@ -4085,10 +4315,10 @@ async function beginBrowserJobAttemptUnlocked(record, stage, options = {}) {
       }
       rollbackRecognitionPreparation?.();
       rollbackRecognitionPreparation = null;
-      throw new Error("任务已由另一个运行实例接管，请刷新状态后重试。");
+      throw new Error("Tác vụ đã được một tiến trình chạy khác tiếp quản; hãy làm mới trạng thái rồi thử lại.");
     }
     attemptAccepted = true;
-    previousState.abortController?.abort(new Error("任务已由新的执行尝试替换。"));
+    previousState.abortController?.abort(new Error("Tác vụ đã bị thay thế bởi lần chạy mới."));
     return runToken;
   } catch (error) {
     if (!attemptAccepted) {
@@ -4157,7 +4387,7 @@ async function resolveRecoveredModelConfig(ledger = {}) {
   if (!ledger.executionSpec?.fingerprint) {
     return {
       modelConfig: null,
-      error: "任务来自旧版持久化格式，无法确认原始模型配置。请明确重试。"
+      error: "Tác vụ dùng định dạng lưu cũ, không xác minh được model config gốc. Hãy thử lại rõ ràng."
     };
   }
   try {
@@ -4165,7 +4395,7 @@ async function resolveRecoveredModelConfig(ledger = {}) {
   } catch (error) {
     return {
       modelConfig: null,
-      error: String(error?.message || error || "任务启动时的模型配置无法恢复。")
+      error: String(error?.message || error || "Không khôi phục được model config khi khởi động tác vụ.")
     };
   }
 }
@@ -4225,11 +4455,11 @@ function recoverBrowserJobRecord(ledger, chunks = [], modelConfig = null, option
   const recoveredError = presentationOnly
     ? durableError
     : ledger.cancelRequested
-    ? (preservedRetryCancel ? "已停止本次重试，保留现有字幕和音频缓存。" : "任务已停止。")
+    ? (preservedRetryCancel ? "Đã dừng lần thử lại này, giữ nguyên phụ đề và cache audio hiện có." : "Tác vụ đã dừng.")
     : (recoveryError || (status === "interrupted"
         ? (durableStatus === "interrupted"
             ? durableError
-            : "浏览器后台重启中断了任务。已保留完成分段，可继续处理或重新抽取。")
+            : "Service Worker khởi động lại làm gián đoạn tác vụ. Đã giữ các đoạn hoàn tất, có thể xử lý tiếp hoặc trích xuất lại.")
         : ""));
   const recoveredUpdatedAt = durableStatus !== status || durableError !== recoveredError
     ? Date.now()
@@ -4275,7 +4505,7 @@ function recoverBrowserJobRecord(ledger, chunks = [], modelConfig = null, option
   job.translation.transcript = { source, translated, metadata };
   const abortController = new AbortController();
   if (ledger.cancelRequested) {
-    abortController.abort(new Error("任务已停止。"));
+    abortController.abort(new Error("Tác vụ đã dừng."));
   }
   const recoveredFrameId = optionalBrowserFrameId(ledger.source?.frameId);
   const recoveredDocumentId = normalizeDocumentId(ledger.source?.documentId);
@@ -4600,8 +4830,8 @@ function rebuildRecoveredBrowserTranslationGroups(record) {
 }
 
 function markRecoveredBrowserPaidOperationAsAmbiguous(record, stage) {
-  const action = stage === "asr_inflight" ? "识别" : "翻译";
-  const message = `浏览器后台在${action}请求期间重启。为避免重复计费，任务已中断；请明确重试失败分段。`;
+  const action = stage === "asr_inflight" ? "ASR" : "dịch";
+  const message = `Service Worker khởi động lại giữa chừng yêu cầu ${action}. Để tránh tính phí trùng, tác vụ đã bị dừng; hãy thử lại rõ ràng các đoạn lỗi.`;
   record.recoveryBlocked = true;
   record.recoveryError = message;
   record.offscreenExecution = false;
@@ -4714,7 +4944,7 @@ async function resolveBrowserJobExecutionOwner(record, offscreenStart = {}) {
     record.offscreenExecution = true;
     return "offscreen";
   }
-  throw new Error("无法确认后台任务的唯一执行所有权，请重试。");
+  throw new Error("Không xác nhận được quyền chạy duy nhất cho tác vụ nền; hãy thử lại.");
 }
 
 async function claimBrowserJobForLocalExecution(record) {
@@ -4751,14 +4981,14 @@ async function claimBrowserJobForLocalExecution(record) {
       );
       if (!result.applied) {
         stopLocalBrowserExecutionHeartbeat(record);
-        record.abortController?.abort?.(new Error("任务执行租约已被其他运行实例接管。"));
+        record.abortController?.abort?.(new Error("Lease chạy tác vụ đã bị tiến trình khác tiếp quản."));
       } else {
         lease.expiresAt = Number(result.job?.executionLeaseExpiresAt || 0) || lease.expiresAt;
       }
     } catch {
       if (lease.expiresAt && Date.now() >= lease.expiresAt) {
         stopLocalBrowserExecutionHeartbeat(record);
-        record.abortController?.abort?.(new Error("任务执行租约续期失败，已停止旧运行实例。"));
+        record.abortController?.abort?.(new Error("Gia hạn lease chạy tác vụ thất bại; đã dừng tiến trình cũ."));
       }
     } finally {
       lease.heartbeatInFlight = false;
@@ -4778,7 +5008,7 @@ function adoptDurableTerminalBrowserJob(record, durable) {
   browserJobMirrorPending.delete(jobId);
   stopLocalBrowserExecutionHeartbeat(record);
   delete record.localExecutionUnleased;
-  record.abortController?.abort?.(new Error("任务已收敛到持久化终态。"));
+  record.abortController?.abort?.(new Error("Tác vụ đã chạm trạng thái cuối được lưu bền."));
   cancelBrowserRecordQueues(record);
 
   const durableStatus = String(durable.status || record.job?.status || "failed");
@@ -4823,7 +5053,7 @@ function adoptDurableTerminalBrowserJob(record, durable) {
   delete replacement.browserPipelinePromise;
   delete replacement.browserFunAsrPipelinePromise;
   if (replacement.cancelled) {
-    replacement.abortController.abort(new Error("任务已停止。"));
+    replacement.abortController.abort(new Error("Tác vụ đã dừng."));
   }
   browserPreloadJobs.set(jobId, replacement);
   publishBrowserPreloadJobUi(replacement, replacement.job);
@@ -4890,7 +5120,7 @@ async function recoverExpiredBrowserJobLease(jobId) {
     const interruption = await interruptRecoveredBrowserJob(
       record,
       durable,
-      "后台字幕处理在音频抽取完成前中断。请重新抽取。"
+      "Xử lý phụ đề nền bị gián đoạn trước khi trích xuất audio xong. Hãy trích xuất lại."
     );
     return {
       recovered: false,
@@ -4904,12 +5134,12 @@ async function recoverExpiredBrowserJobLease(jobId) {
       (record.browserPipelinePromise || record.browserFunAsrPipelinePromise))
   );
   if (localExecutionMayStillBeSettling) {
-    record.abortController?.abort?.(new Error("本地执行租约已失效，已停止自动接管。"));
+    record.abortController?.abort?.(new Error("Lease chạy cục bộ đã hết hiệu lực; đã dừng tiếp quản tự động."));
     cancelBrowserRecordQueues(record);
     const interruption = await interruptRecoveredBrowserJob(
       record,
       durable,
-      "后台任务执行权已失效。为避免重复处理，已中断任务；请明确重试。"
+      "Xử lý phụ đề nền: quyền chạy tác vụ đã hết hiệu lực. Để tránh xử lý trùng, tác vụ đã bị dừng; hãy thử lại rõ ràng."
     );
     return {
       recovered: false,
@@ -4932,7 +5162,7 @@ async function recoverExpiredBrowserJobLease(jobId) {
   const interruption = await interruptRecoveredBrowserJob(
     record,
     durable,
-    "后台字幕处理无法恢复。已保留完成分段，请明确重试。"
+    "Xử lý phụ đề nền không khôi phục được. Đã giữ các đoạn hoàn tất; hãy thử lại rõ ràng."
   );
   return {
     recovered: false,
@@ -5039,7 +5269,7 @@ async function processOffscreenBrowserJobChunk(message = {}) {
     return { accepted: false, stale: true };
   }
   if (record.recoveryBlocked) {
-    return { accepted: false, interrupted: true, error: record.recoveryError || record.job?.error || "任务配置无法恢复。" };
+    return { accepted: false, interrupted: true, error: record.recoveryError || record.job?.error || "Không khôi phục được cấu hình tác vụ." };
   }
   if (isBrowserJobCancelled(record)) {
     return { accepted: false, cancelled: true };
@@ -5154,7 +5384,7 @@ async function getOffscreenBrowserJobWork(message = {}) {
       accepted: false,
       interrupted: true,
       terminal: true,
-      error: record.recoveryError || record.job?.error || "任务配置无法恢复。"
+      error: record.recoveryError || record.job?.error || "Không khôi phục được cấu hình tác vụ."
     };
   }
   if (isBrowserJobCancelled(record)) {
@@ -5211,7 +5441,7 @@ async function getOffscreenBrowserJobExecutionInput(message = {}) {
     return { accepted: false, stale: true, reason: "stale-run" };
   }
   if (record.recoveryBlocked) {
-    return { accepted: false, interrupted: true, terminal: true, error: record.recoveryError || record.job?.error || "任务配置无法恢复。" };
+    return { accepted: false, interrupted: true, terminal: true, error: record.recoveryError || record.job?.error || "Không khôi phục được cấu hình tác vụ." };
   }
   if (isBrowserJobCancelled(record)) {
     return { accepted: false, cancelled: true };
@@ -5231,7 +5461,7 @@ async function getOffscreenBrowserJobExecutionInput(message = {}) {
       interrupted: true,
       terminal: true,
       reason: "legacy-translation-operation-ambiguous",
-      error: "旧版翻译请求缺少 durable operation 标记，为避免重复计费，必须由用户明确重试。"
+      error: "Yêu cầu dịch bản cũ thiếu dấu durable operation; để tránh tính phí trùng, cần bạn thử lại thủ công."
     };
   }
   const sourceSegments = reusableBrowserSourceSegments(record, index);
@@ -5240,7 +5470,7 @@ async function getOffscreenBrowserJobExecutionInput(message = {}) {
   }
   const translationConfig = record.modelConfig?.translation;
   if (!translationConfig?.baseUrl || !translationConfig?.model || !translationConfig?.apiKey) {
-    return { accepted: false, interrupted: true, terminal: true, error: "翻译配置无法恢复，请重新选择翻译配置后重试。" };
+    return { accepted: false, interrupted: true, terminal: true, error: "Không khôi phục được cấu hình dịch. Hãy chọn lại cấu hình dịch rồi thử lại." };
   }
   if (stage === "asr_done") {
     const operation = createOffscreenBrowserOperation(record, fence, { chunkIndex: index, workType: "translation-input" });
@@ -5255,13 +5485,13 @@ async function getOffscreenBrowserJobExecutionInput(message = {}) {
     record.job.stage = "translation";
     updateChunkStatus(record, index, {
       stage: "translation",
-      status: "翻译",
+      status: "translating",
       attempts: attempt,
       sourceCount: sourceSegments.length,
       targetLanguage: record.modelConfig.targetLanguage,
       translationExecutionMode: "offscreen-durable-v1",
       error: "",
-      message: `第 ${attempt} 次尝试 · 翻译中`
+      message: `Lần thử ${attempt} · đang dịch`
     });
       const checkpoint = await commitOffscreenBrowserRecord(record, operation);
       if (!checkpoint.applied) {
@@ -5319,13 +5549,13 @@ async function reportOffscreenBrowserJobWorkProgress(message = {}) {
     ? String(progress.phase)
     : "batch";
   const progressMessage = batchIndex && batchTotal
-    ? `翻译第 ${Math.min(batchIndex, batchTotal)}/${batchTotal} 批`
-    : (phase === "completed" ? "翻译完成，正在保存" : "翻译中");
+    ? `Đang dịch lô ${Math.min(batchIndex, batchTotal)}/${batchTotal}`
+    : (phase === "completed" ? "Dịch xong, đang lưu" : "Đang dịch");
   const operation = createOffscreenBrowserOperation(record, fence, { chunkIndex: index, workType: "translation-progress" });
   try {
     updateChunkStatus(record, index, {
       stage: "translation",
-      status: "翻译",
+      status: "translating",
       message: progressMessage
     });
     const committed = await commitOffscreenBrowserRecord(record, operation);
@@ -5369,10 +5599,10 @@ async function commitOffscreenBrowserJobWorkResult(message = {}) {
   const result = message.result && typeof message.result === "object" ? message.result : {};
   const failures = Array.isArray(result.failures) ? result.failures.map(failure => ({
     source: failure?.source ? { ...failure.source } : null,
-    error: String(failure?.error || "翻译失败")
+    error: String(failure?.error || "Dịch thất bại")
   })).filter(failure => failure.source) : [];
   const resultError = result.error && typeof result.error === "object"
-    ? String(result.error.message || result.error.code || "翻译失败。")
+    ? String(result.error.message || result.error.code || "Dịch thất bại。")
     : String(result.error || "");
   const resultErrorStatus = result.error && typeof result.error === "object"
     ? Math.max(0, Number(result.error.status || 0) || 0)
@@ -5387,7 +5617,7 @@ async function commitOffscreenBrowserJobWorkResult(message = {}) {
     if (resultError) {
       updateChunkStatus(record, index, {
       stage: "failed",
-      status: "失败",
+      status: "failed",
       sourceCount: sourceSegments.length,
       translatedCount: previous.length,
       translationFailures: failures.length,
@@ -5395,9 +5625,9 @@ async function commitOffscreenBrowserJobWorkResult(message = {}) {
       translationErrorCode: resultErrorCode,
       translationDeliveryAmbiguous: resultDeliveryAmbiguous,
       error: previous.length
-        ? `重翻译失败，已保留已有译文：${resultError}`
-        : `重翻译失败，未生成译文，已保留原文供重试：${resultError}`,
-      message: "翻译失败"
+        ? `Thử dịch lại thất bại, đã giữ bản dịch sẵn có: ${resultError}`
+        : `Thử dịch lại thất bại, không tạo được bản dịch, đã giữ lời gốc để thử lại: ${resultError}`,
+      message: "Dịch thất bại"
       });
     } else {
       const translatedSegments = cloneBrowserSegments(result.segments);
@@ -5406,7 +5636,7 @@ async function commitOffscreenBrowserJobWorkResult(message = {}) {
       const warningMessage = browserCompletedChunkWarningMessage(failures, asrFailures);
       updateChunkStatus(record, index, {
       stage: warningMessage ? "completed_with_warnings" : "completed",
-      status: warningMessage ? "部分完成" : "完成",
+      status: warningMessage ? "partial" : "done",
       sourceCount: sourceSegments.length,
       translatedCount: translatedSegments.length,
       targetLanguage: record.modelConfig.targetLanguage,
@@ -5417,7 +5647,7 @@ async function commitOffscreenBrowserJobWorkResult(message = {}) {
       asrFailures,
       asrErrors: Array.isArray(status.asrErrors) ? status.asrErrors : [],
       error: warningMessage,
-      message: `原文 ${sourceSegments.length} · 译文 ${translatedSegments.length}`
+      message: `Gốc ${sourceSegments.length} · dịch ${translatedSegments.length}`
       });
     }
     refreshBrowserSubtitleProjection(record);
@@ -5528,7 +5758,7 @@ async function getOffscreenBrowserAsrExecutionInput(message, fence) {
   const funAsr = record.pipeline === "funasr" || record.job?.pipeline === "funasr";
   if (record.recoveryBlocked || isBrowserJobCancelled(record)) {
     return record.recoveryBlocked
-      ? { accepted: false, interrupted: true, terminal: true, error: record.recoveryError || "任务配置无法恢复。" }
+      ? { accepted: false, interrupted: true, terminal: true, error: record.recoveryError || "Không khôi phục được cấu hình tác vụ." }
       : { accepted: false, cancelled: true };
   }
   const index = Math.max(0, Number(message.chunkIndex) || 0);
@@ -5537,7 +5767,7 @@ async function getOffscreenBrowserAsrExecutionInput(message, fence) {
   if (chunk.asrCompleted) return { accepted: true, duplicate: true, chunkIndex: index };
   const config = record.modelConfig?.asr || {};
   if (!config.baseUrl || !config.apiKey || (funAsr ? !config.model : (browserAsrProviderNeedsModel(config) && !config.model))) {
-    return { accepted: false, interrupted: true, terminal: true, error: "识别配置无法恢复，请重新选择识别配置后重试。" };
+    return { accepted: false, interrupted: true, terminal: true, error: "Không khôi phục được cấu hình nhận dạng. Hãy chọn lại cấu hình ASR rồi thử lại." };
   }
   if (chunk.asrExecutionMode && chunk.asrExecutionMode !== "offscreen-durable-v1") {
     return { accepted: false, interrupted: true, terminal: true, reason: "legacy-asr-operation-ambiguous" };
@@ -5556,9 +5786,9 @@ async function getOffscreenBrowserAsrExecutionInput(message, fence) {
     record.job.stage = "asr";
     const group = getBrowserTranslationGroupForAudioChunk(record, chunk);
     updateChunkStatus(record, group.index, {
-      stage: "asr_inflight", status: "识别", error: "",
+      stage: "asr_inflight", status: "asr", error: "",
       attempts: Math.max(1, Number(record.job.translation?.chunkStatuses?.[group.index]?.attempts || 1)),
-      message: `识别 ${browserAsrChunkTimeRangeText(chunk)}`
+      message: `ASR ${browserAsrChunkTimeRangeText(chunk)}`
     });
     const checkpoint = await commitOffscreenBrowserRecord(record, operation);
     if (!checkpoint.applied) return offscreenCommitFailureResponse(checkpoint);
@@ -5604,7 +5834,7 @@ async function commitOffscreenBrowserAsrWorkResult(message, fence) {
   const result = message.result && typeof message.result === "object" ? message.result : {};
   const sourceSegments = Array.isArray(result.segments) ? result.segments : [];
   const errorText = result.error && typeof result.error === "object"
-    ? String(result.error.message || result.error.code || "识别失败。")
+    ? String(result.error.message || result.error.code || "ASR thất bại.")
     : String(result.error || "");
   const warningText = result.warning && typeof result.warning === "object"
     ? String(result.warning.message || result.warning.code || "")
@@ -5628,13 +5858,13 @@ async function commitOffscreenBrowserAsrWorkResult(message, fence) {
       const group = getBrowserTranslationGroupForAudioChunk(record, chunk);
       updateChunkStatus(record, group.index, {
         stage: "asr_inflight",
-        status: "识别中断",
-        error: `Fun-ASR 远端任务已提交，重试将继续当前任务：${errorText}`,
-        message: "等待继续轮询远端任务"
+        status: "asr-interrupted",
+        error: `Tác vụ Fun-ASR từ xa đã được gửi; thử lại sẽ tiếp tục tác vụ hiện tại: ${errorText}`,
+        message: "Đang chờ tiếp polling tác vụ từ xa"
       });
       record.job.status = "interrupted";
       record.job.stage = "interrupted";
-      record.job.error = `Fun-ASR 远端任务已提交，重试将继续当前任务：${errorText}`;
+      record.job.error = `Tác vụ Fun-ASR từ xa đã được gửi; thử lại sẽ tiếp tục tác vụ hiện tại: ${errorText}`;
       record.job.updatedAt = Date.now();
       refreshBrowserSubtitleProjection(record);
       const committed = await commitOffscreenBrowserRecord(record, operation);
@@ -5707,7 +5937,7 @@ function fenceStaleOffscreenBrowserOperations(jobId, runToken, executionOwnerId,
         continue;
       }
       fencedActiveOperation = true;
-      markOffscreenBrowserOperationStale(operation, "任务执行权已由新的 epoch 接管。");
+      markOffscreenBrowserOperationStale(operation, "Quyền chạy tác vụ đã bị epoch mới tiếp quản.");
       if (operations.get(key) === operation) {
         operations.delete(key);
       }
@@ -5753,7 +5983,7 @@ function createOffscreenBrowserOperation(record, fence, details = {}) {
   if (recordSignal?.aborted) {
     controller.abort(recordSignal.reason);
   } else if (recordSignal?.addEventListener) {
-    operation.recordAbortListener = () => controller.abort(recordSignal.reason || new Error("任务已停止。"));
+    operation.recordAbortListener = () => controller.abort(recordSignal.reason || new Error("Tác vụ đã dừng."));
     recordSignal.addEventListener("abort", operation.recordAbortListener, { once: true });
   }
   record.offscreenMirrorSuppressionCount = Math.max(0, Number(record.offscreenMirrorSuppressionCount || 0)) + 1;
@@ -5773,7 +6003,7 @@ function disposeOffscreenBrowserOperation(record, operation) {
   }
 }
 
-function markOffscreenBrowserOperationStale(operation, message = "任务执行权已失效。") {
+function markOffscreenBrowserOperationStale(operation, message = "Quyền chạy tác vụ đã hết hiệu lực.") {
   if (!operation || operation.stale) {
     return;
   }
@@ -5800,7 +6030,7 @@ function hasOffscreenBrowserChunkOperation(jobId, runToken, chunkIndex = null, w
 
 async function commitOffscreenBrowserRecord(record, operation) {
   if (record?.staleOffscreenOperationDetected) {
-    markOffscreenBrowserOperationStale(operation, "共享任务状态已被在途失败标记为不可提交。");
+    markOffscreenBrowserOperationStale(operation, "Trạng thái tác vụ chung đã bị đánh dấu không gửi được bởi một lỗi đang chạy.");
     return { applied: false, reason: "dirty-runtime-state" };
   }
   if (!await isBrowserExecutionOperationActive(record, operation?.runToken, operation)) {
@@ -5821,7 +6051,7 @@ async function commitOffscreenBrowserRecord(record, operation) {
     );
   } catch (error) {
     record.staleOffscreenOperationDetected = true;
-    markOffscreenBrowserOperationStale(operation, "任务状态提交失败，当前内存草稿已失效。");
+    markOffscreenBrowserOperationStale(operation, "Gửi trạng thái tác vụ thất bại; bản nháp trong bộ nhớ hiện tại đã hết hiệu lực.");
     return {
       applied: false,
       reason: "owned-write-error",
@@ -5831,7 +6061,7 @@ async function commitOffscreenBrowserRecord(record, operation) {
   }
   if (!result.applied) {
     record.staleOffscreenOperationDetected = true;
-    markOffscreenBrowserOperationStale(operation, "任务执行状态已在提交前失效。");
+    markOffscreenBrowserOperationStale(operation, "Trạng thái chạy của tác vụ đã hết hiệu lực trước khi gửi.");
     return result;
   }
   record.lastCommittedJob = committedJob;
@@ -5847,7 +6077,7 @@ async function interruptBrowserJobForStaleOffscreenOperation(record, fence) {
   if (!record?.staleOffscreenOperationDetected) {
     return null;
   }
-  const message = "旧执行实例在租约接管时仍有在途操作。为避免迟到结果污染新执行，任务已中断；请明确重试。";
+  const message = "Tiến trình cũ vẫn còn thao tác đang chạy khi lease bị tiếp quản. Để tránh kết quả trễ làm bẩn lần chạy mới, tác vụ đã bị dừng; hãy thử lại rõ ràng.";
   let durableSnapshot;
   try {
     durableSnapshot = await browserJobStore.getSnapshot(record.job.id, record.runToken);
@@ -5920,7 +6150,7 @@ async function finalizeOffscreenBrowserJob(message = {}) {
     return { accepted: false, stale: true };
   }
   if (record.recoveryBlocked) {
-    return { accepted: false, interrupted: true, error: record.recoveryError || record.job?.error || "任务配置无法恢复。" };
+    return { accepted: false, interrupted: true, error: record.recoveryError || record.job?.error || "Không khôi phục được cấu hình tác vụ." };
   }
   if (isBrowserJobCancelled(record)) {
     return { accepted: false, cancelled: true };
@@ -5957,7 +6187,7 @@ async function finalizeOffscreenBrowserJob(message = {}) {
   const missingRequiredAudio = browserMissingRequiredRecognitionAudioTargets(record);
   if (missingRequiredAudio.length) {
     const label = missingRequiredAudio.map(index => index + 1).join("、");
-    const error = `要继续识别的音频分段不完整（${label}），任务已中断；请重新抽取。`;
+    const error = `Đoạn audio cần nhận dạng tiếp bị thiếu (${label}); tác vụ đã dừng. Hãy trích xuất lại.`;
     record.offscreenExecution = false;
     record.job.status = "interrupted";
     record.job.stage = "interrupted";
@@ -6054,7 +6284,7 @@ async function failOffscreenBrowserJob(message = {}) {
     return { accepted: false, stale: true };
   }
   if (record.recoveryBlocked) {
-    return { accepted: false, interrupted: true, error: record.recoveryError || record.job?.error || "任务配置无法恢复。" };
+    return { accepted: false, interrupted: true, error: record.recoveryError || record.job?.error || "Không khôi phục được cấu hình tác vụ." };
   }
   if (isBrowserJobCancelled(record)) {
     return { accepted: false, cancelled: true };
@@ -6071,7 +6301,7 @@ async function failOffscreenBrowserJob(message = {}) {
     record.runToken,
     fence.executionOwnerId,
     fence.executionEpoch,
-    "当前后台字幕处理已失败。"
+    "Xử lý phụ đề nền hiện tại đã thất bại."
   );
   const nextJob = {
     ...record.job,
@@ -6287,7 +6517,7 @@ function isActiveCurrentBrowserPreloadRecord(record) {
   return isCurrentBrowserPreloadRecord(record) && !isBrowserJobCancelled(record);
 }
 
-function supersedeBrowserPreloadRecord(record, message = "任务运行实例已被替换。") {
+function supersedeBrowserPreloadRecord(record, message = "Tiến trình chạy tác vụ đã bị thay thế.") {
   if (!record || record.superseded) {
     return;
   }
@@ -6387,7 +6617,7 @@ async function isBrowserExecutionOperationActive(record, runToken, operation = n
   }, { fenceStaleOperations: false });
   if (!fence.valid) {
     record.staleOffscreenOperationDetected = true;
-    markOffscreenBrowserOperationStale(operation, "任务执行租约在异步操作期间失效。");
+    markOffscreenBrowserOperationStale(operation, "Lease chạy tác vụ hết hiệu lực trong lúc thao tác bất đồng bộ đang chạy.");
     return false;
   }
   return true;
@@ -6509,7 +6739,7 @@ async function retryPreload(tabId, chunkIndexes = []) {
   const state = getState(tabId);
   const jobId = state.preloadJob?.id;
   if (!jobId) {
-    throw new Error("没有正在跟踪的预加载任务，不能重试失败识别分段。请先重新抽取。");
+    throw new Error("Không đang theo dõi tác vụ preload nào; không thử lại đoạn ASR lỗi được. Hãy trích xuất lại trước.");
   }
   clearPreloadSubtitleSuppression(tabId, jobId);
   const browserRecord = browserPreloadJobs.get(jobId);
@@ -6524,26 +6754,26 @@ async function retryPreload(tabId, chunkIndexes = []) {
     return {
       preload: state.preloadJob.status,
       job: state.preloadJob,
-      message: "当前任务仍在运行，已忽略重复重试请求。"
+      message: "Tác vụ đang chạy; đã bỏ qua yêu cầu thử lại trùng."
     };
   }
   const failedChunkCount = countFailedChunks(state.preloadJob);
   if (failedChunkCount <= 0) {
-    throw new Error("当前任务没有失败识别分段可重试。需要重新抽取时请点击“重新抽取”。");
+    throw new Error("Tác vụ không có đoạn ASR lỗi nào để thử lại. Muốn trích xuất lại thì bấm 'Trích xuất lại'.");
   }
-  throw new Error("后台任务状态已过期或这个任务不是当前浏览器内预加载任务，不能重试失败识别分段。请重新抽取。");
+  throw new Error("Trạng thái tác vụ nền đã hết hạn hoặc không phải tác vụ preload hiện tại; không thử lại đoạn ASR lỗi được. Hãy trích xuất lại.");
 }
 
 async function rerunAsrPreload(tabId, chunkIndexes = [], options = {}) {
   const state = getState(tabId);
   const jobId = state.preloadJob?.id;
   if (!jobId) {
-    throw new Error("没有正在跟踪的预加载任务，不能重新 ASR。请先抽取音频。");
+    throw new Error("Không đang theo dõi tác vụ preload nào; không chạy lại ASR được. Hãy trích xuất audio trước.");
   }
   clearPreloadSubtitleSuppression(tabId, jobId);
   const browserRecord = browserPreloadJobs.get(jobId);
   if (!browserRecord) {
-    throw new Error("后台任务状态已过期，不能复用音频重新 ASR。请重新抽取。");
+    throw new Error("Trạng thái tác vụ nền đã hết hạn; không tái sử dụng audio để chạy lại ASR được. Hãy trích xuất lại.");
   }
   // A soft-caption job has no audio cache to rerun on; Story 14's main case is exactly
   // "platform captions are bad, force a full ASR pass", so start a fresh force-ASR job.
@@ -6565,21 +6795,21 @@ async function rerunBrowserAsrFromAudio(record, chunkIndexes = []) {
   const rerunTarget = captureBrowserAsrRerunAudioTarget(record, chunkIndexes);
   await verifyBrowserRecordAudioCache(record, { persist: true });
   if (record?.job?.audioCacheRemoved) {
-    throw new Error("当前任务的音频缓存已清除，不能重新 ASR。请重新抽取。");
+    throw new Error("Cache audio của tác vụ đã bị xoá; không chạy lại ASR được. Hãy trích xuất lại.");
   }
   if (!Array.isArray(record?.audioChunks) || !record.audioChunks.length) {
-    throw new Error("没有可复用的音频缓存，不能重新 ASR。请重新抽取。");
+    throw new Error("Không có cache audio nào dùng lại được; không chạy lại ASR được. Hãy trích xuất lại.");
   }
   const missingIndexes = missingBrowserAsrRerunAudioTargets(record, rerunTarget);
   if (missingIndexes.length) {
     const label = missingIndexes.map(index => index + 1).join("、");
     throw new Error(rerunTarget.funAsr
-      ? `Fun-ASR 任务没有完整保留要重新识别的音频分段（${label}），请重新抽取。`
-      : `浏览器内任务没有完整保留要重新识别的音频分组（${label}），请重新抽取。`);
+      ? `Fun-ASR không giữ đầy đủ đoạn audio cần nhận dạng lại (${label}); hãy trích xuất lại.`
+      : `Tác vụ trong trình duyệt không giữ đầy đủ nhóm audio cần nhận dạng lại (${label}); hãy trích xuất lại.`);
   }
   const indexes = rerunTarget.indexes;
   if (!indexes.length) {
-    throw new Error("没有匹配到可重新 ASR 的音频分段。");
+    throw new Error("Không khớp đoạn audio nào để chạy lại ASR.");
   }
   await beginBrowserJobAttempt(record, "retrying", { asrIndexes: indexes });
   record.job.subtitleCleared = false;
@@ -6742,7 +6972,7 @@ function resetBrowserRecognitionResults(record, indexes, options = {}) {
     }
     updateChunkStatus(record, index, {
       stage: "queued",
-      status: "排队",
+      status: "queued",
       attempts: 0,
       asrRequired: true,
       sourceCount: 0,
@@ -6751,7 +6981,7 @@ function resetBrowserRecognitionResults(record, indexes, options = {}) {
       asrErrors: [],
       translationFailures: 0,
       error: "",
-      message: "等待重新 ASR"
+      message: "Đang chờ ASR lại"
     }, options);
   }
 }
@@ -6760,7 +6990,7 @@ async function retranslatePreload(tabId, chunkIndexes = [], options = {}) {
   const state = getState(tabId);
   const jobId = state.preloadJob?.id;
   if (!jobId) {
-    throw new Error("没有正在跟踪的预加载任务，不能只重翻译字幕。请先完成一次抽取和识别。");
+    throw new Error("Không đang theo dõi tác vụ preload nào; không dịch lại riêng được. Hãy trích xuất và nhận dạng một lần trước.");
   }
   clearPreloadSubtitleSuppression(tabId, jobId);
   const browserRecord = browserPreloadJobs.get(jobId);
@@ -6773,16 +7003,16 @@ async function retranslatePreload(tabId, chunkIndexes = [], options = {}) {
     return {
       preload: state.preloadJob.status,
       job: state.preloadJob,
-      message: "当前任务仍在运行，已忽略重复重翻译请求。"
+      message: "Tác vụ đang chạy; đã bỏ qua yêu cầu dịch lại trùng."
     };
   }
-  throw new Error("后台任务状态已过期或这个任务不是当前浏览器内预加载任务，不能只重翻译。请重新抽取。");
+  throw new Error("Trạng thái tác vụ nền đã hết hạn hoặc không phải tác vụ preload hiện tại; không dịch lại riêng được. Hãy trích xuất lại.");
 }
 
 async function retranslateCachedTranscript(tabId, transcript, metadata = {}, options = {}) {
   const sourceSegments = transcriptSourceSegmentsForTranslation(transcript);
   if (!sourceSegments.length) {
-    throw new Error("本地字幕缓存没有可复用的 ASR 原文，不能只重翻译。");
+    throw new Error("Cache phụ đề cục bộ không có lời gốc ASR nào dùng lại được; không dịch lại riêng được.");
   }
   const modelConfig = await getModelConfig();
   const previousTranslatedSegments = normalizeBrowserSourceSegmentsForTranslation(
@@ -6815,7 +7045,7 @@ async function retranslateCachedTranscript(tabId, transcript, metadata = {}, opt
       status: "completed",
       progress: 100,
       phase: "completed",
-      message: "使用本地字幕缓存原文",
+      message: "Dùng lời gốc từ cache phụ đề cục bộ",
       chunkCount: 0,
       availableSeconds: Math.round(Number(normalizedMetadata.duration || 0) || 0),
       duration: normalizedMetadata.duration || null,
@@ -6924,7 +7154,7 @@ async function retryBrowserFailedPreload(record, chunkIndexes = []) {
   const requested = new Set(Array.isArray(chunkIndexes) ? chunkIndexes.map(Number) : []);
   const retryIndexes = collectBrowserRetryIndexes(record, requested);
   if (!retryIndexes.length) {
-    throw new Error("当前任务没有可继续处理的识别分段。");
+    throw new Error("Tác vụ hiện tại không còn đoạn nhận dạng nào để xử lý tiếp.");
   }
   const retryTarget = captureBrowserAsrRerunAudioTarget(record, retryIndexes);
   await verifyBrowserRecordAudioCache(record, { persist: true });
@@ -6938,7 +7168,7 @@ async function retryBrowserFailedPreload(record, chunkIndexes = []) {
     indexes: asrRetryIndexes
   });
   if (missingIndexes.length) {
-    throw new Error("浏览器内任务没有保留可继续识别的音频分段，请重新开始任务。");
+    throw new Error("Tác vụ trong trình duyệt không giữ lại đoạn audio nào để nhận dạng tiếp; hãy bắt đầu lại tác vụ.");
   }
   await beginBrowserJobAttempt(record, "retrying", { asrIndexes: asrRetryIndexes });
   if (sourceRetryIndexes.length) {
@@ -6951,7 +7181,7 @@ async function retryBrowserFailedPreload(record, chunkIndexes = []) {
 async function retryBrowserFunAsrFailedPreload(record, chunkIndexes = []) {
   const initialPlan = browserFunAsrRetryPlan(record, chunkIndexes);
   if (!initialPlan.translationIndexes.length && !initialPlan.asrIndexes.length) {
-    throw new Error("当前 Fun-ASR 任务没有可继续处理的识别分段。");
+    throw new Error("Tác vụ Fun-ASR hiện tại không còn đoạn nhận dạng nào để xử lý tiếp.");
   }
   // A default retry plan may list only explicitly failed chunks and omit a
   // different chunk whose already-submitted remote task is still pending. Scan
@@ -6980,7 +7210,7 @@ async function retryBrowserFunAsrFailedPreload(record, chunkIndexes = []) {
     indexes: asrIndexes
   });
   if (missingIndexes.length) {
-    throw new Error(`Fun-ASR 任务没有保留可继续识别的音频分段（${missingIndexes.map(index => index + 1).join("、")}），请重新开始任务。`);
+    throw new Error(`Fun-ASR không giữ đầy đủ đoạn audio cần nhận dạng tiếp (${missingIndexes.map(index => index + 1).join(", ")}); hãy bắt đầu lại tác vụ.`);
   }
   await beginBrowserJobAttempt(record, asrIndexes.length ? "retrying" : "retry_translation", { asrIndexes });
   if (translationIndexes.length) {
@@ -7102,7 +7332,7 @@ async function retryBrowserTranslationOnly(record, chunkIndexes = [], options = 
   }
   indexes = [...new Set(indexes)].sort((left, right) => left - right);
   if (!indexes.length) {
-    throw new Error("没有可复用的 ASR 原文，不能只重翻译字幕。");
+    throw new Error("Không có lời gốc ASR nào dùng lại được; không dịch lại riêng phụ đề được.");
   }
   record.job.status = "running";
   record.job.stage = "retry_translation";
@@ -7119,13 +7349,13 @@ function queueBrowserTranslationIndexesForOffscreen(record, indexes, options = {
     const current = statuses[index] || {};
     updateChunkStatus(record, index, {
       stage: "asr_done",
-      status: "排队",
+      status: "queued",
       attempts: options.resetAttempts ? 0 : Math.max(0, Number(current.attempts || 0)),
       sourceCount: sourceSegments.length,
       translatedCount: cloneBrowserSegments(record.translatedSegmentsByChunk?.get(index)).length,
       translationFailures: 0,
       error: "",
-      message: "等待重新翻译"
+      message: "Đang chờ dịch lại"
     });
   }
 }
@@ -7138,7 +7368,7 @@ async function startQueuedBrowserWorkInOffscreen(record, options = {}) {
     record.offscreenExecution = false;
     record.job.status = "interrupted";
     record.job.stage = "interrupted";
-    record.job.error = "后台翻译暂时不可用，已保留原文和已有译文，请重试。";
+    record.job.error = "Dịch nền tạm thời không khả dụng; đã giữ lời gốc và bản dịch sẵn có, hãy thử lại.";
     record.job.updatedAt = Date.now();
     publishBrowserPreloadJob(record);
     await flushBrowserJobMirror(record.job.id).catch(() => null);
@@ -7176,7 +7406,7 @@ async function cancelPreload(tabId, jobId) {
   const state = getState(tabId);
   const targetJobId = jobId || state.preloadJob?.id;
   if (!targetJobId) {
-    throw new Error("没有正在运行的预加载任务。");
+    throw new Error("Không có tác vụ preload nào đang chạy.");
   }
   const browserRecord = browserPreloadJobs.get(targetJobId);
   if (browserRecord) {
@@ -7199,8 +7429,9 @@ async function cancelPreload(tabId, jobId) {
       }).catch(() => {});
     }
     browserRecord.cancelled = true;
-    browserRecord.abortController?.abort?.(new Error("任务已停止。"));
+    browserRecord.abortController?.abort?.(new Error("Tác vụ đã dừng."));
     cancelBrowserRecordQueues(browserRecord);
+    stopMseTapForRecord(browserRecord).catch(() => null);
     await releaseLocalBrowserExecutionLease(browserRecord);
     chrome.runtime.sendMessage({
       type: MESSAGE.OFFSCREEN_CANCEL_JOB,
@@ -7217,8 +7448,8 @@ async function cancelPreload(tabId, jobId) {
       : { status: "none", message: "" };
     browserRecord.job.remoteCancellationStatus = remoteCancellation.status;
     browserRecord.job.error = remoteCancellation.message || (preserveExisting
-      ? "已停止本次重试，保留现有字幕和音频缓存。"
-      : "任务已停止。");
+      ? "Đã dừng lần thử lại này, giữ nguyên phụ đề và cache audio hiện có."
+      : "Tác vụ đã dừng.");
     if (!preserveExisting) {
       await releaseBrowserAudioChunks(browserRecord);
       await detachPreloadVtt(tabId);
@@ -7232,7 +7463,7 @@ async function cancelPreload(tabId, jobId) {
     id: targetJobId,
     status: "cancelled",
     stage: "cancelled",
-    error: "任务已停止。"
+    error: "Tác vụ đã dừng."
   };
   setTabStatus(tabId, { preload: "cancelled", preloadJob: job, error: "", attachedVttSignature: "" });
   return { job };
@@ -7278,7 +7509,7 @@ async function preventFunAsrSubmitWhileRemoteCancellationUnresolvedForTabPage(
   try {
     ledgers = await browserJobStore.listJobs();
   } catch {
-    throw new Error("无法核对上一次 FunASR 远端任务状态；为避免重复提交，本次识别未启动。请稍后重试。");
+    throw new Error("Không đối chiếu được trạng thái tác vụ FunASR từ xa trước đó; để tránh gửi trùng, lần ASR này chưa khởi động. Hãy thử lại sau.");
   }
   const matching = (Array.isArray(ledgers) ? ledgers : [])
     .filter(ledger =>
@@ -7368,7 +7599,7 @@ async function preventFunAsrSubmitWhileRemoteCancellationUnresolved(job, modelCo
       funAsrCancelConfig: funAsrConfig
     }).catch(() => {});
   }
-  throw new Error(summary.message || "上一次 FunASR 远端任务的取消状态尚未确认；确认前不会提交新的识别任务。");
+  throw new Error(summary.message || "Trạng thái huỷ của tác vụ FunASR từ xa trước đó chưa được xác nhận; trước khi xác nhận sẽ không gửi tác vụ ASR mới.");
 }
 
 async function browserFunAsrRemoteCancellationSummary(jobId, runToken, { failClosed = false } = {}) {
@@ -7377,7 +7608,7 @@ async function browserFunAsrRemoteCancellationSummary(jobId, runToken, { failClo
     operations = await browserJobStore.listOperations(String(jobId || ""), String(runToken || ""));
   } catch {
     return failClosed
-      ? { status: "pending", message: "无法核对上一次 FunASR 远端任务状态；为避免重复提交，本次识别未启动。请稍后重试。" }
+      ? { status: "pending", message: "Không đối chiếu được trạng thái tác vụ FunASR từ xa trước đó; để tránh gửi trùng, lần ASR này chưa khởi động. Hãy thử lại sau." }
       : { status: "none", message: "" };
   }
   operations = Array.isArray(operations) ? operations : [];
@@ -7390,18 +7621,18 @@ async function browserFunAsrRemoteCancellationSummary(jobId, runToken, { failClo
   }
   if (cancellations.some(operation => operation.state === "submitted" || operation.state === "unknown" ||
       operation.result?.status === "unknown")) {
-    return { status: "pending", message: "本地处理已停止；远端 FunASR 任务状态正在确认。确认前不会提交新的识别任务。" };
+    return { status: "pending", message: "Xử lý cục bộ đã dừng; đang xác nhận trạng thái tác vụ FunASR từ xa. Trước khi xác nhận sẽ không gửi tác vụ ASR mới." };
   }
   if (submissions.some(submission => !cancellations.some(cancellation =>
     String(cancellation.result?.submitOperationId || "") === String(submission.operationId || "") &&
     cancellation.state === "completed"))) {
-    return { status: "pending", message: "本地处理已停止；远端 FunASR 任务状态正在确认。确认前不会提交新的识别任务。" };
+    return { status: "pending", message: "Xử lý cục bộ đã dừng; đang xác nhận trạng thái tác vụ FunASR từ xa. Trước khi xác nhận sẽ không gửi tác vụ ASR mới." };
   }
   if (cancellations.some(operation => operation.result?.status === "not-applied")) {
-    return { status: "not-applied", message: "本地处理已停止；远端 FunASR 任务已经开始或结束，服务端未接受取消。" };
+    return { status: "not-applied", message: "Xử lý cục bộ đã dừng; tác vụ FunASR từ xa đã bắt đầu hoặc kết thúc nên server không nhận huỷ." };
   }
   if (cancellations.length && cancellations.every(operation => operation.result?.status === "confirmed")) {
-    return { status: "confirmed", message: "本地处理已停止，远端 FunASR 排队任务也已取消。" };
+    return { status: "confirmed", message: "Xử lý cục bộ đã dừng; tác vụ FunASR từ xa trong hàng đợi cũng đã bị huỷ." };
   }
   return { status: "none", message: "" };
 }
@@ -7965,7 +8196,7 @@ async function clearPreloadAudioCache(tabId, jobId) {
   const state = getState(tabId);
   const targetJobId = jobId || state.preloadJob?.id;
   if (!targetJobId) {
-    throw new Error("没有可清理音频缓存的预加载任务。");
+    throw new Error("Không có tác vụ preload nào để xoá cache audio.");
   }
   const browserRecord = browserPreloadJobs.get(targetJobId);
   if (browserRecord) {
@@ -7990,10 +8221,10 @@ async function clearPreloadAudioCache(tabId, jobId) {
       job: browserRecord.job,
       removed: removed > 0,
       message: deletion.failed.length
-        ? `浏览器内任务的音频切片缓存已清除 ${removed} 项，另有 ${deletion.failed.length} 项暂时无法清除。`
+        ? `Đã xoá ${removed} mục cache audio slice của tác vụ; còn ${deletion.failed.length} mục tạm thời xoá không được.`
         : removed > 0
-        ? `浏览器内任务的音频切片缓存已清除（${removed} 项）。`
-        : "当前任务没有可清理的浏览器音频缓存。"
+        ? `Đã xoá cache audio slice của tác vụ (${removed} mục).`
+        : "Tác vụ hiện tại không có cache audio nào để xoá."
     };
   }
   if (String(targetJobId).startsWith("browser-")) {
@@ -8015,13 +8246,13 @@ async function clearPreloadAudioCache(tabId, jobId) {
       job,
       removed: removed > 0,
       message: deletion.failed.length
-        ? `浏览器内任务的音频切片缓存已清除 ${removed} 项，另有 ${deletion.failed.length} 项暂时无法清除。`
+        ? `Đã xoá ${removed} mục cache audio slice của tác vụ; còn ${deletion.failed.length} mục tạm thời xoá không được.`
         : removed > 0
-        ? `浏览器内任务的音频切片缓存已清除（${removed} 项）。`
-        : "当前任务没有可清理的浏览器音频缓存。"
+        ? `Đã xoá cache audio slice của tác vụ (${removed} mục).`
+        : "Tác vụ hiện tại không có cache audio nào để xoá."
     };
   }
-  throw new Error("这个任务不是当前浏览器内预加载任务，不能清理浏览器音频缓存。请重新抽取。");
+  throw new Error("Tác vụ này không phải tác vụ preload hiện tại trong trình duyệt; không xoá cache audio được. Hãy trích xuất lại.");
 }
 
 async function clearBrowserAudioCacheForJob(jobId, chunks = []) {
@@ -8235,7 +8466,7 @@ async function clearBrowserSubtitleStateForJob(record) {
   const durable = await flushBrowserJobMirror(record.job.id);
   if (!durable || String(durable.runToken || "") !== String(record.runToken || record.job.runToken || "") ||
       durable.subtitleCleared !== true) {
-    throw new Error("字幕已在当前页面清除，但未能持久化清除状态；请重试。");
+    throw new Error("Đã xoá phụ đề trên trang hiện tại nhưng chưa lưu được trạng thái xoá; hãy thử lại.");
   }
   return durable;
 }
@@ -8312,7 +8543,7 @@ function withSubtitleSuppression(job, tabId) {
 async function checkPreloadJob(jobId, tabId) {
   await browserJobRecoveryPromise;
   if (!jobId) {
-    throw new Error("没有可查询的预加载任务。");
+    throw new Error("Không có tác vụ preload nào để tra cứu.");
   }
   let browserRecord = browserPreloadJobs.get(jobId);
   if (!browserRecord) {
@@ -8353,7 +8584,7 @@ async function checkPreloadJob(jobId, tabId) {
       preloadJob: null,
       attachedVttSignature: "",
       attachedVttGeneration: 0,
-      error: "这个浏览器内任务状态已失效。请重新提交任务。"
+      error: "Trạng thái tác vụ trong trình duyệt đã hết hiệu lực. Hãy gửi lại tác vụ."
     });
   }
   return { job: null, missing: true };
@@ -8361,13 +8592,13 @@ async function checkPreloadJob(jobId, tabId) {
 
 async function getPreloadVtt(jobId) {
   if (!jobId) {
-    throw new Error("没有可读取的字幕任务。");
+    throw new Error("Không có tác vụ phụ đề nào để đọc.");
   }
   const browserRecord = browserPreloadJobs.get(jobId);
   if (browserRecord) {
     return { vtt: browserPreloadJobForRead(browserRecord).translation?.vttText || "" };
   }
-  throw new Error("这个任务的字幕不在当前浏览器内任务中。请使用本地字幕缓存或重新生成。");
+  throw new Error("Phụ đề của tác vụ này không nằm trong tác vụ trình duyệt hiện tại. Hãy dùng cache phụ đề cục bộ hoặc tạo lại.");
 }
 
 function normalizeVttTextAttachmentOrigin(value) {
@@ -8384,7 +8615,7 @@ function normalizeSubtitleAttachmentRevision(value) {
 
 async function attachVttText(tabId, vtt, options = {}) {
   if (!tabId || !vtt) {
-    throw new Error("没有可挂载的字幕。");
+    throw new Error("Không có phụ đề để gắn.");
   }
   const state = getState(tabId);
   const signature = "manual:" + vttContentSignature(vtt);
@@ -8497,7 +8728,7 @@ async function attachVttText(tabId, vtt, options = {}) {
       invalidateCurrentVttTextAttachment(state, attachmentEpoch, signature, {
         clearManual: isUserOverride
       });
-      throw new Error("当前页面没有可挂载字幕的播放器。");
+      throw new Error("Trang này không có trình phát nào gắn phụ đề được.");
     }
     state.attachedVttSignature = signature;
     state.attachedVttGeneration = attachmentGeneration;
@@ -8856,18 +9087,18 @@ function formatVttTimestamp(value) {
 
 async function getPreloadTranscript(jobId) {
   if (!jobId) {
-    throw new Error("没有可读取的字幕任务。");
+    throw new Error("Không có tác vụ phụ đề nào để đọc.");
   }
   const browserRecord = browserPreloadJobs.get(jobId);
   if (browserRecord) {
     return { transcript: browserPreloadJobForRead(browserRecord).translation?.transcript || null };
   }
-  throw new Error("这个任务的字幕明细不在当前浏览器内任务中。请使用本地字幕缓存或重新生成。");
+  throw new Error("Chi tiết phụ đề của tác vụ này không nằm trong tác vụ trình duyệt hiện tại. Hãy dùng cache phụ đề cục bộ hoặc tạo lại.");
 }
 
 async function getPreloadDiagnostics(jobId) {
   if (!jobId) {
-    throw new Error("没有可读取的诊断任务。");
+    throw new Error("Không có tác vụ chẩn đoán nào để đọc.");
   }
   const browserRecord = browserPreloadJobs.get(jobId);
   if (browserRecord) {
@@ -8876,7 +9107,7 @@ async function getPreloadDiagnostics(jobId) {
     diagnostics.audioExport = audioExport.manifest;
     return { diagnostics, audioFiles: audioExport.files };
   }
-  throw new Error("这个任务的诊断信息不在当前浏览器内任务中。请重新生成。");
+  throw new Error("Thông tin chẩn đoán của tác vụ này không nằm trong tác vụ trình duyệt hiện tại. Hãy tạo lại.");
 }
 
 function buildPreloadDiagnostics(record = {}) {
@@ -8964,7 +9195,7 @@ async function buildPreloadDiagnosticAudioExport(record = {}) {
         cacheUrl
       });
     } catch (error) {
-      manifestEntry.error = error?.message || String(error || "音频缓存读取失败");
+      manifestEntry.error = error?.message || String(error || "Đọc cache audio thất bại");
     }
     files.push(manifestEntry);
   }
@@ -9082,7 +9313,7 @@ async function hasAttachedSubtitleSignature(tabId, signature, metadata = {}) {
 
 async function seekMedia(tabId, time) {
   if (!tabId) {
-    throw new Error("没有可跳转的当前标签页。");
+    throw new Error("Không có tab hiện tại nào để nhảy thời gian.");
   }
   await ensureSubtitleOverlay(tabId);
   const response = await sendMessageToMediaFrame(tabId, {
@@ -9090,7 +9321,7 @@ async function seekMedia(tabId, time) {
     time
   });
   if (!response?.ok) {
-    throw new Error("当前页面没有可跳转的播放器。");
+    throw new Error("Trang này không có trình phát nào để nhảy thời gian.");
   }
   return { time };
 }
@@ -9398,7 +9629,7 @@ function pushFrameId(frameIds, value) {
 
 async function openSidePanel(tabId) {
   if (!tabId || !chrome.sidePanel?.open) {
-    throw new Error("当前 Chrome 不支持侧边栏。请升级 Chrome 后重试。");
+    throw new Error("Chrome hiện tại không hỗ trợ side panel. Hãy nâng cấp Chrome rồi thử lại.");
   }
   await chrome.sidePanel.open({ tabId });
   return {};
@@ -9436,34 +9667,56 @@ async function syncAllowedSiteContentScripts() {
   const settings = await FuguangSiteAllowlist.loadSettings();
   const matches = FuguangSiteAllowlist.toMatchPatterns(settings);
   const registered = await chrome.scripting.getRegisteredContentScripts().catch(() => []);
-  const wanted = matches.length ? ALLOWED_SITE_SCRIPT_REGISTRATIONS : [];
-  // A registration whose matches no longer match the settings must be refreshed, not kept: unregister
-  // then re-register below (Chrome has no update for persistAcrossSessions registrations).
+  const matchesForScript = own => {
+    if (!matches.length) {
+      return [];
+    }
+    if (Array.isArray(own.siteIds)) {
+      return FuguangSiteAllowlist.toMatchPatterns({
+        allowedSiteIds: settings.allowedSiteIds.filter(id => own.siteIds.includes(id)),
+        customAllowedSites: []
+      });
+    }
+    return matches;
+  };
+  const wantedEntries = ALLOWED_SITE_SCRIPT_REGISTRATIONS
+    .map(own => ({
+      own,
+      matches: matchesForScript(own),
+      allFrames: own.allFrames !== false
+    }))
+    .filter(entry => entry.matches.length > 0);
+  // A registration whose matches or frame scope no longer match the settings must be refreshed,
+  // not kept: unregister then re-register below (Chrome has no update for persistAcrossSessions registrations).
   const staleIds = registered
     .filter(script => {
       const own = ALLOWED_SITE_SCRIPT_REGISTRATIONS.find(reg => reg.id === script.id);
       if (!own) {
         return false;
       }
-      return !wanted.some(want => want.id === own.id) ||
-        JSON.stringify(script.matches || []) !== JSON.stringify(matches);
+      const want = wantedEntries.find(entry => entry.own.id === own.id);
+      return !want ||
+        Boolean(script.allFrames) !== want.allFrames ||
+        JSON.stringify(script.matches || []) !== JSON.stringify(want.matches);
     })
     .map(script => script.id);
   if (staleIds.length) {
     await chrome.scripting.unregisterContentScripts({ ids: staleIds }).catch(() => {});
   }
-  if (!wanted.length) {
+  if (!wantedEntries.length) {
     return [];
   }
-  const missing = wanted.filter(own => !registered.some(script => script.id === own.id) || staleIds.includes(own.id));
+  const missing = wantedEntries.filter(entry =>
+    !registered.some(script => script.id === entry.own.id) || staleIds.includes(entry.own.id)
+  );
   if (missing.length) {
-    await chrome.scripting.registerContentScripts(missing.map(own => ({
-      id: own.id,
-      matches,
-      js: own.js,
-      world: own.world,
+    await chrome.scripting.registerContentScripts(missing.map(entry => ({
+      id: entry.own.id,
+      matches: entry.matches,
+      js: entry.own.js,
+      world: entry.own.world,
       runAt: "document_start",
-      allFrames: true,
+      allFrames: entry.allFrames,
       persistAcrossSessions: true
     }))).catch(() => {});
   }
@@ -9866,7 +10119,7 @@ async function ensureOffscreenDocument() {
     offscreenDocumentCreationPromise = chrome.offscreen.createDocument({
       url: "src/offscreen/offscreen.html",
       reasons: ["IFRAME_SCRIPTING"],
-      justification: "托管隐藏的 Web FFmpeg 音频处理页面。"
+      justification: "Quản lý trang xử lý audio Web FFmpeg ẩn."
     }).finally(() => {
       offscreenDocumentCreationPromise = null;
     });
@@ -9918,7 +10171,7 @@ async function getModelConfig(executionSpec = null) {
     ? llmProfiles.find(profile => profile.id === requestedLlmId)
     : findProfile(llmProfiles, storedSelectedLlmId, DEFAULT_LLM_PROFILE_ID);
   if (!selectedAsr || !selectedLlm) {
-    throw new Error("任务启动时使用的模型配置已不存在，不能自动改用当前配置。");
+    throw new Error("Model config dùng khi khởi động tác vụ không còn tồn tại; không tự chuyển sang cấu hình hiện tại được.");
   }
   clearLegacyModelSyncFields();
   persistMigratedModelSettings(localStored, asrProfiles, llmProfiles, storedSelectedAsrId, storedSelectedLlmId);
@@ -9956,7 +10209,7 @@ async function getModelConfig(executionSpec = null) {
     llmProfileId: selectedLlm.id
   });
   if (executionSpec?.fingerprint && modelConfig.executionSpec.fingerprint !== String(executionSpec.fingerprint)) {
-    throw new Error("任务启动时使用的模型配置已被修改，不能自动改用变更后的配置。");
+    throw new Error("Model config dùng khi khởi động tác vụ đã bị thay đổi; không tự dùng cấu hình mới được.");
   }
   return modelConfig;
 }
@@ -10020,20 +10273,20 @@ function clampInteger(value, min, max, fallback) {
 
 function validateSelectedModelProfiles(asrProfile, llmProfile) {
   if (!String(asrProfile.apiKey || "").trim()) {
-    throw new Error(`语音识别配置“${asrProfile.name || asrProfile.model || "未命名"}”缺少 API 密钥。请在侧边栏设置里填写。`);
+    throw new Error(`Cấu hình ASR "${asrProfile.name || asrProfile.model || "chưa đặt tên"}" thiếu API key. Hãy điền trong phần cài đặt side panel.`);
   }
   if (
     !String(llmProfile.apiKey || "").trim() &&
     !String(llmProfile.model || "").trim() &&
     !String(llmProfile.baseUrl || "").trim()
   ) {
-    throw new Error("还没有保存可用的翻译模型档案。请在侧边栏设置里新增档案，填写接口格式、接口地址、模型名称和 API 密钥。");
+    throw new Error("Chưa lưu profile model dịch nào dùng được. Hãy thêm profile trong phần cài đặt side panel: API format, địa chỉ API, tên model và API key.");
   }
   if (!String(llmProfile.apiKey || "").trim()) {
-    throw new Error(`翻译配置“${llmProfile.name || llmProfile.model || "未命名"}”缺少 API 密钥。请在侧边栏设置里填写。`);
+    throw new Error(`Cấu hình dịch "${llmProfile.name || llmProfile.model || "chưa đặt tên"}" thiếu API key. Hãy điền trong phần cài đặt side panel.`);
   }
   if (!String(llmProfile.model || "").trim()) {
-    throw new Error(`翻译配置“${llmProfile.name || "未命名"}”缺少模型名称。`);
+    throw new Error(`Cấu hình dịch "${llmProfile.name || "chưa đặt tên"}" thiếu tên model.`);
   }
 }
 
@@ -10200,7 +10453,9 @@ function updateTabSoftCaptionProbe(tabId, softCaptions) {
       kind: payload.kind || "",
       source: result.source || payload.source || "",
       language: result.language || payload.language || "",
-      cues: result.cues
+      cues: result.cues,
+      // A caption track exists but its cues are still being fetched in the page.
+      pendingTrack: !result.cues.length && (payload.kind === "captionTracks" || Boolean(payload.baseUrl))
     });
   }
   if (!probed.length) {

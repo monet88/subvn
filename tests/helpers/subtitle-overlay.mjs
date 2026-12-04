@@ -61,6 +61,12 @@ class FakeElement {
     this.classList = {
       add: (...names) => names.forEach(name => classes.add(name)),
       remove: (...names) => names.forEach(name => classes.delete(name)),
+      toggle: (name, force) => {
+        const has = classes.has(name);
+        const want = force === undefined ? !has : Boolean(force);
+        if (want) classes.add(name); else classes.delete(name);
+        return want;
+      },
       contains: name => classes.has(name)
     };
   }

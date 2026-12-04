@@ -1,6 +1,6 @@
 # Dynamic Site Allowlist via Registered Content Scripts
 
-We replace static `<all_urls>` content-script injection with dynamic content-script registration driven by the user's **Allowed Site** list, and gate background media-request observation with the same allowlist. Built-in defaults cover Bilibili (`bilibili.com`, `bilibili.tv`, `b23.tv`), Douyin (`douyin.com`, `iesdouyin.com`), YouTube (`youtube.com`, `youtu.be`, `youtube-nocookie.com`), TikTok (`tiktok.com`), Xiaohongshu/RedNote (`xiaohongshu.com`, `xhslink.com`, `rednote.com`), and X (`x.com`, `twitter.com`), plus user-added custom domains via one-click enable in the **Management Hub**.
+We replace static `<all_urls>` content-script injection with dynamic content-script registration driven by the **Allowed Site** list, and gate background media-request observation with the same allowlist. Built-in defaults cover Bilibili (`bilibili.com`, `bilibili.tv`, `b23.tv`), Douyin (`douyin.com`, `iesdouyin.com`), YouTube (`youtube.com`, `youtu.be`, `youtube-nocookie.com`), TikTok (`tiktok.com`), Xiaohongshu/RedNote (`xiaohongshu.com`, `xhslink.com`, `rednote.com`), and X (`x.com`, `twitter.com`). The list lives in background storage and has no side-panel UI; user-added custom domains remain supported through the allowlist API only.
 
 ## Considered Options
 

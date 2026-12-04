@@ -39,11 +39,19 @@
     cinemaDimPercent: 0
   };
   const DEFAULT_POSITION = { x: 0.5, y: 0.72 };
+  const DEFAULT_MODE_POSITIONS = {
+    // Normal/theater: centered in the player frame; fullscreen: near the bottom of the screen.
+    player: { x: 0.5, y: 0.5 },
+    fullscreen: { x: 0.5, y: 0.93 }
+  };
   const MIN_POSITION_RATIO = 0.04;
   const MAX_POSITION_RATIO = 0.96;
   const SEEK_REFRESH_DELAYS = [120, 450, 1200];
   const MEDIA_REPLACEMENT_GRACE_MS = 3000;
-  let captionPosition = { ...DEFAULT_POSITION };
+  let captionPositions = {
+    player: { ...DEFAULT_MODE_POSITIONS.player },
+    fullscreen: { ...DEFAULT_MODE_POSITIONS.fullscreen }
+  };
   let captionSettings = { ...SETTINGS_DEFAULTS };
   let appliedStyleKey = "";
   let dimmedMediaElement = null;
@@ -194,6 +202,7 @@
     dragHandle?.removeEventListener("pointerdown", startDrag);
     dragHandle?.removeEventListener("mousedown", startDrag);
     window.removeEventListener("resize", repositionOverlay);
+    window.removeEventListener("scroll", repositionOverlay);
     window.clearTimeout(savePositionTimer);
     if (window.__fuguangSubtitleOverlayCleanup === cleanup) {
       delete window.__fuguangSubtitleOverlayCleanup;
@@ -308,6 +317,9 @@
     overlay.addEventListener("dblclick", jumpToCurrentCue);
     window.removeEventListener("resize", repositionOverlay);
     window.addEventListener("resize", repositionOverlay);
+    // The overlay is fixed and anchored to the player rect: follow page scrolls.
+    window.removeEventListener("scroll", repositionOverlay);
+    window.addEventListener("scroll", repositionOverlay, { passive: true });
   }
 
   function repositionOverlay() {
@@ -431,6 +443,9 @@
         position: absolute;
         width: min(72%, 980px);
       }
+      #${OVERLAY_ID}.is-fullscreen-mounted.is-fullscreen-root {
+        position: fixed;
+      }
 
       video.${NATIVE_CUE_CLASS}::cue,
       audio.${NATIVE_CUE_CLASS}::cue {
@@ -495,13 +510,14 @@
     const bounds = getOverlayPositionBounds(overlay);
     const targetX = event.clientX - dragOffsetX;
     const targetY = event.clientY - dragOffsetY;
-    captionPosition = clampPosition(
+    const position = modePosition();
+    Object.assign(position, clampPosition(
       {
         x: (targetX - bounds.left) / bounds.width,
         y: (targetY - bounds.top) / bounds.height
       },
       overlay
-    );
+    ));
     applyCaptionPosition(overlay);
     scheduleCaptionPositionSave();
   }
@@ -529,45 +545,68 @@
     if (!overlay) {
       return;
     }
-    captionPosition = clampPosition(captionPosition, overlay);
-    const unit = getFullscreenOverlayMount(overlay) ? "%" : "vw";
-    overlay.style.left = `${captionPosition.x * 100}${unit}`;
-    overlay.style.top = `${captionPosition.y * 100}${unit === "%" ? "%" : "vh"}`;
-  }
-
-  async function loadCaptionPosition() {
-    try {
-      const data = await chrome.storage.sync.get({
-        [POSITION_STORAGE_KEY]: DEFAULT_POSITION,
-        [LEGACY_TOP_RATIO_KEY]: DEFAULT_POSITION.y
-      });
-      const stored = data[POSITION_STORAGE_KEY];
-      if (stored && typeof stored === "object") {
-        captionPosition = clampPosition(
-          {
-            x: Number(stored.x),
-            y: Number(stored.y)
-          },
-          document.getElementById(OVERLAY_ID)
-        );
-      } else {
-        captionPosition = clampPosition(
-          {
-            x: DEFAULT_POSITION.x,
-            y: Number(data[LEGACY_TOP_RATIO_KEY])
-          },
-          document.getElementById(OVERLAY_ID)
-        );
-      }
-      applyCaptionPosition(document.getElementById(OVERLAY_ID));
-    } catch {
-      captionPosition = { ...DEFAULT_POSITION };
+    const clamped = clampPosition(modePosition(), overlay);
+    if (getFullscreenOverlayMount(overlay)) {
+      // Absolute inside the fullscreen element: percentages of that box.
+      overlay.style.left = `${clamped.x * 100}%`;
+      overlay.style.top = `${clamped.y * 100}%`;
+    } else {
+      // Fixed: place against the player frame (or viewport) in client pixels.
+      const bounds = getOverlayPositionBounds(overlay);
+      overlay.style.left = `${bounds.left + clamped.x * bounds.width}px`;
+      overlay.style.top = `${bounds.top + clamped.y * bounds.height}px`;
     }
   }
 
+
+  function positionMode() {
+    return document.fullscreenElement ? "fullscreen" : "player";
+  }
+
+  function modePosition() {
+    return captionPositions[positionMode()];
+  }
+  async function loadCaptionPosition() {
+    try {
+      const data = await chrome.storage.sync.get({
+        [POSITION_STORAGE_KEY]: null,
+        [LEGACY_TOP_RATIO_KEY]: null
+      });
+      captionPositions = normalizeStoredPositions(data[POSITION_STORAGE_KEY], data[LEGACY_TOP_RATIO_KEY]);
+      applyCaptionPosition(document.getElementById(OVERLAY_ID));
+    } catch {
+      captionPositions = {
+        player: { ...DEFAULT_MODE_POSITIONS.player },
+        fullscreen: { ...DEFAULT_MODE_POSITIONS.fullscreen }
+      };
+    }
+  }
+
+  function normalizeStoredPositions(stored, legacyTopRatio) {
+    const result = {
+      player: { ...DEFAULT_MODE_POSITIONS.player },
+      fullscreen: { ...DEFAULT_MODE_POSITIONS.fullscreen }
+    };
+    if (stored && typeof stored === "object") {
+      if (stored.player && typeof stored.player === "object") {
+        result.player = { x: Number(stored.player.x), y: Number(stored.player.y) };
+      } else if (Number.isFinite(Number(stored.x))) {
+        // One legacy shared position: keep it for the player, default fullscreen.
+        result.player = { x: Number(stored.x), y: Number.isFinite(Number(stored.y)) ? Number(stored.y) : result.player.y };
+      }
+      if (stored.fullscreen && typeof stored.fullscreen === "object") {
+        result.fullscreen = { x: Number(stored.fullscreen.x), y: Number(stored.fullscreen.y) };
+      }
+    } else if (legacyTopRatio !== null && legacyTopRatio !== undefined && Number.isFinite(Number(legacyTopRatio))) {
+      result.player = { x: DEFAULT_POSITION.x, y: Number(legacyTopRatio) };
+    }
+    return result;
+  }
+
+
   function saveCaptionPosition() {
     try {
-      chrome.storage.sync.set({ [POSITION_STORAGE_KEY]: captionPosition }).catch(() => {});
+      chrome.storage.sync.set({ [POSITION_STORAGE_KEY]: captionPositions }).catch(() => {});
     } catch {
       // The page may still have an old content script after the extension is reloaded.
     }
@@ -612,8 +651,11 @@
     if (getFullscreenOverlayMount(overlay)) {
       overlay.classList.add("is-fullscreen-mounted");
       overlay.dataset.fullscreenMounted = "true";
+      const mount = document.fullscreenElement;
+      overlay.classList.toggle("is-fullscreen-root", mount === document.documentElement || mount === document.body);
     } else {
       overlay.classList.remove("is-fullscreen-mounted");
+      overlay.classList.remove("is-fullscreen-root");
       delete overlay.dataset.fullscreenMounted;
     }
   }
@@ -644,22 +686,19 @@
       !changes.subtitleLockCenter &&
       !changes.cinemaDimPercent
     ) {
-      if (!changes[POSITION_STORAGE_KEY]) {
+      if (!changes[POSITION_STORAGE_KEY] && !changes[LEGACY_TOP_RATIO_KEY]) {
         return;
       }
     }
-    // A removed captionPosition (sidepanel reset button) resets to the default placement.
-    if (changes[POSITION_STORAGE_KEY]) {
-      const stored = changes[POSITION_STORAGE_KEY].newValue;
-      captionPosition = stored && typeof stored === "object"
-        ? clampPosition(
-          {
-            x: Number(stored.x),
-            y: Number(stored.y)
-          },
-          document.getElementById(OVERLAY_ID)
-        )
-        : { ...DEFAULT_POSITION };
+    // A removed captionPosition (sidepanel reset button) resets to the default placements.
+    if (changes[POSITION_STORAGE_KEY] || changes[LEGACY_TOP_RATIO_KEY]) {
+      const stored = changes[POSITION_STORAGE_KEY]?.newValue;
+      captionPositions = stored && typeof stored === "object"
+        ? normalizeStoredPositions(stored, undefined)
+        : {
+          player: { ...DEFAULT_MODE_POSITIONS.player },
+          fullscreen: { ...DEFAULT_MODE_POSITIONS.fullscreen }
+        };
       applyCaptionPosition(document.getElementById(OVERLAY_ID));
     }
     const presetChanged = changes.subtitlePreset?.newValue !== undefined &&
@@ -679,7 +718,8 @@
       ensureStyle(true);
     }
     if (changes.subtitleLockCenter?.newValue !== undefined && captionSettings.subtitleLockCenter) {
-      captionPosition.x = DEFAULT_POSITION.x;
+      captionPositions.player.x = DEFAULT_MODE_POSITIONS.player.x;
+      captionPositions.fullscreen.x = DEFAULT_MODE_POSITIONS.fullscreen.x;
       applyCaptionPosition(document.getElementById(OVERLAY_ID));
       scheduleCaptionPositionSave();
     }
@@ -712,23 +752,24 @@
     const { width, height } = getOverlayPositionBounds(overlay);
     const halfWidth = overlay ? overlay.offsetWidth / 2 / width : MIN_POSITION_RATIO;
     const halfHeight = overlay ? overlay.offsetHeight / 2 / height : MIN_POSITION_RATIO;
-    // Center lock keeps subtitles horizontally centered while vertical dragging stays free.
-    if (captionSettings.subtitleLockCenter) {
-      return {
-        x: DEFAULT_POSITION.x,
-        y: clampNumber(Number(position.y), Math.max(MIN_POSITION_RATIO, halfHeight), Math.min(MAX_POSITION_RATIO, 1 - halfHeight))
-      };
-    }
+    const minX = Math.max(MIN_POSITION_RATIO, halfWidth);
+    const maxX = Math.min(MAX_POSITION_RATIO, 1 - halfWidth);
+    const minY = Math.max(MIN_POSITION_RATIO, halfHeight);
+    const maxY = Math.min(MAX_POSITION_RATIO, 1 - halfHeight);
+    // Lock center only recenters when the setting is toggled on; a drag always wins.
     return {
-      x: clampNumber(Number(position.x), Math.max(MIN_POSITION_RATIO, halfWidth), Math.min(MAX_POSITION_RATIO, 1 - halfWidth)),
-      y: clampNumber(Number(position.y), Math.max(MIN_POSITION_RATIO, halfHeight), Math.min(MAX_POSITION_RATIO, 1 - halfHeight))
+      x: minX > maxX ? 0.5 : clampNumber(Number(position.x), minX, maxX),
+      y: minY > maxY ? 0.5 : clampNumber(Number(position.y), minY, maxY)
     };
   }
 
   function resetCaptionPosition() {
-    captionPosition = { ...DEFAULT_POSITION };
+    captionPositions = {
+      player: { ...DEFAULT_MODE_POSITIONS.player },
+      fullscreen: { ...DEFAULT_MODE_POSITIONS.fullscreen }
+    };
     try {
-      chrome.storage.sync.remove(POSITION_STORAGE_KEY).catch(() => {});
+      chrome.storage.sync.remove([POSITION_STORAGE_KEY, LEGACY_TOP_RATIO_KEY]).catch(() => {});
     } catch {
       // The page may still have an old content script after the extension is reloaded.
     }
@@ -746,13 +787,25 @@
 
   function getOverlayPositionBounds(overlay) {
     const mount = getFullscreenOverlayMount(overlay);
-    if (!mount) {
-      return {
-        left: 0,
-        top: 0,
-        width: Math.max(1, window.innerWidth),
-        height: Math.max(1, window.innerHeight)
-      };
+    // A documentElement/body mount is a fixed overlay positioned against the
+    // viewport: the fullscreened element's own rect can be tiny (an html element
+    // collapses to its content) and must not become the clamp frame.
+    if (!mount || mount === document.documentElement || mount === document.body) {
+      if (mount) {
+        return getViewportPositionBounds();
+      }
+      // Not fullscreen: anchor to the player frame so defaults sit inside the video box.
+      const video = findPrimaryVideo();
+      const rect = video?.getBoundingClientRect?.();
+      if (rect && rect.width > 0 && rect.height > 0) {
+        return {
+          left: rect.left,
+          top: rect.top,
+          width: Math.max(1, rect.width),
+          height: Math.max(1, rect.height)
+        };
+      }
+      return getViewportPositionBounds();
     }
     const rect = mount.getBoundingClientRect?.() || {};
     return {
@@ -760,6 +813,15 @@
       top: Number(rect.top || 0),
       width: Math.max(1, Number(rect.width || mount.clientWidth || window.innerWidth)),
       height: Math.max(1, Number(rect.height || mount.clientHeight || window.innerHeight))
+    };
+  }
+
+  function getViewportPositionBounds() {
+    return {
+      left: 0,
+      top: 0,
+      width: Math.max(1, window.innerWidth),
+      height: Math.max(1, window.innerHeight)
     };
   }
 
@@ -1377,8 +1439,9 @@
   }
 
   function applyNativeCueLayout(controller) {
-    const x = clampNumber(captionPosition.x * 100, 8, 92);
-    const y = clampNumber(captionPosition.y * 100, 8, 92);
+    const position = modePosition();
+    const x = clampNumber(position.x * 100, 8, 92);
+    const y = clampNumber(position.y * 100, 8, 92);
     controller.nativeCues.forEach(cue => {
       try {
         cue.snapToLines = false;

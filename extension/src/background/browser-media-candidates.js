@@ -808,15 +808,15 @@ export const FuguangBrowserMediaCandidates = (() => {
   
   function describeSelection(candidate, hiddenCount, stats) {
     if (!hiddenCount) {
-      return candidate.role === "audio" ? "直接音频轨" : "单一候选";
+      return candidate.role === "audio" ? "track audio trực tiếp" : "ứng viên đơn";
     }
     if (candidate.role === "audio") {
-      return `已折叠 ${hiddenCount} 条相似候选，自动选择适合 ASR 的音频轨`;
+      return `Đã gộp ${hiddenCount} ứng viên tương tự; tự chọn track audio phù hợp ASR`;
     }
     if (stats.manifest > 1) {
-      return `已折叠 ${hiddenCount} 条清晰度变体，选择较轻的流用于语音识别`;
+      return `Đã gộp ${hiddenCount} biến thể chất lượng; chọn stream nhẹ hơn cho ASR`;
     }
-    return `已折叠 ${hiddenCount} 条相似候选`;
+    return `Đã gộp ${hiddenCount} ứng viên tương tự`;
   }
   
   function getSimilarityKey(candidate) {

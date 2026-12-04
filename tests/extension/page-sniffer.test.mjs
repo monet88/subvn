@@ -91,7 +91,7 @@ const source = fs.readFileSync(new URL("../../extension/src/content/page-sniffer
     pageFetch,
     "re-activating the sniffer must not remove a page-installed fetch wrapper"
   );
-  assert.equal(harness.context.window.__fuguangPageSnifferRevision, "20261201-utf8-prefix");
+  assert.equal(harness.context.window.__fuguangPageSnifferRevision, "20261204-youtube-captions");
   assert.doesNotThrow(() => vm.runInContext(`
     JSON.parse('{"value":1}', (_key, value) =>
       value && value.value === 1
@@ -106,6 +106,30 @@ const source = fs.readFileSync(new URL("../../extension/src/content/page-sniffer
     pageFetch,
     "cleanup must not overwrite a fetch wrapper installed after the sniffer"
   );
+}
+
+{
+  const pageUrl = "https://www.youtube.com/watch?v=caption-video";
+  const captionUrl = "https://www.youtube.com/api/timedtext?v=caption-video&lang=en&fmt=json3";
+  const oldCaptionUrl = captionUrl.replace("caption-video", "previous-video");
+  const headers = { "content-type": "application/json" };
+  const harness = createHarness({
+    locationHref: pageUrl,
+    fetchResponses: url => createFakeResponse(url, {
+      events: [{ tStartMs: 500, dDurationMs: 2000, segs: [{ utf8: url === captionUrl ? "English caption" : "Stale caption" }] }]
+    }, headers)
+  });
+  vm.runInContext(source, harness.context, { filename: "page-sniffer.js" });
+  await harness.context.window.fetch(captionUrl);
+  await flushPromises();
+  const lastCaption = () => harness.messages.filter(message => message.type === "FUGUANG_PAGE_SNIFFER_SOFT_CAPTIONS")
+    .at(-1)?.softCaptions.payloads.find(payload => payload.platform === "youtube");
+  assert.equal(lastCaption()?.language, "en");
+  assert.equal(lastCaption()?.cues[0]?.text, "English caption");
+  assert.equal(lastCaption()?.cues[0]?.start, 0.5);
+  await harness.context.window.fetch(oldCaptionUrl);
+  await flushPromises();
+  assert.equal(lastCaption()?.cues[0]?.text, "English caption", "late captions from another video cannot replace the current track");
 }
 
 {

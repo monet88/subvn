@@ -1,6 +1,6 @@
 const UI_LOCALE_STORAGE_KEY = "fuguangUiLocale";
 const DEFAULT_LOCALE = "vi";
-const LOCALES = new Set(["vi", "zh", "en"]);
+const LOCALES = new Set(["vi", "en"]);
 
 const I18N = {
   vi: {
@@ -115,119 +115,6 @@ const I18N = {
     llmRetranslateNote: "\"Dịch lại\" chỉ dùng phụ đề gốc đã có để gọi mô hình dịch, không chạy lại ASR.",
     llmServerNote: "Giữ dịch vụ model cục bộ đang chạy trong lúc dịch phụ đề.",
     llmTargetLanguageNote: "Chọn ngôn ngữ đích trong mục \"Ngôn ngữ dịch\", sau khi lưu các tác vụ mới và lần dịch lại sẽ áp dụng ngay."
-  },
-  zh: {
-    backSettings: "← 返回设置",
-    asrTitle: "语音识别 API 指南",
-    asrDocumentTitle: "语音识别 API 指南 - SubVN",
-    asrLead: "语音识别 API 用来把视频声音转成原文字幕。设置完成后，回到“任务与字幕”页选择原音频语言并开始抽取。",
-    onlineApi: "在线 API",
-    asrOnlineIntro: "插件内置以下平台 ASR 配置档案，选择对应档案模板填入 API Key 即可直接使用。也可自行添加 Whisper 兼容接口档案，需要填写接口地址、模型名称和 API Key。",
-    bailianConsole: "百炼控制台",
-    groqConsole: "Groq 控制台",
-    openaiPlatform: "OpenAI 平台",
-    xaiConsole: "xAI 控制台",
-    inPrefix: "在 ",
-    priceApproxPrefix: "价格：约 ",
-    pricePrefix: "价格：",
-    createApiKeySuffix: "创建 API Key。",
-    bailianFunAsr: "阿里云百炼 Fun-ASR",
-    bailianKeyStep: "在百炼控制台创建 API Key。",
-    chooseFunAsrStep: "在插件“语音识别”里选择“Fun-ASR”。",
-    groqKeyStep: "在 Groq 控制台创建 API Key。",
-    chooseGroqStep: "在插件“语音识别”里选择“Groq Whisper”。",
-    openaiKeyStep: "在 OpenAI 平台创建 API Key。",
-    chooseOpenAiStep: "在插件“语音识别”里选择“OpenAI Whisper”。",
-    xaiKeyStep: "在 xAI 控制台创建 API Key。",
-    chooseXaiStep: "在插件“语音识别”里选择“xAI Grok”。",
-    fillAsrKeyStep: "把 API Key 填入“API 密钥”。",
-    saveSettingsStep: "保存设置。",
-    funAsrPriceValue: "0.0132 元/分钟",
-    funAsrPriceNote: "新用户免费额度和有效期以官方页面为准。",
-    groqPriceValue: "0.00067 美元/分钟",
-    groqPriceHourly: "0.04 美元/小时",
-    openaiPriceValue: "0.006 美元/分钟",
-    xaiPriceValue: "0.00167 美元/分钟",
-    xaiPriceHourly: "0.10 美元/小时",
-    priceNotice: "以上价格按 2026 年 5 月公开页面换算，可能发生变动；实际费用以各平台控制台和账单为准。",
-    localDeploy: "本地部署",
-    asrLocalLead: "本地 Speaches 启动后，插件接口地址填写 http://127.0.0.1:8000/v1。",
-    windows: "Windows",
-    mac: "Mac",
-    installDocker: "安装 Docker Desktop。",
-    installNvidiaDriver: "安装或更新 NVIDIA 驱动。",
-    waitDocker: "打开 Docker Desktop，等待 Docker 开始运行。",
-    openPowershell: "打开 PowerShell。",
-    openTerminal: "打开终端。",
-    runCommand: "执行下面的命令。",
-    openSpeachesDocs: "浏览器打开 http://127.0.0.1:8000/docs，能看到 Speaches 页面后继续。",
-    keepSpeachesRunning: "识别字幕时保持 Docker Desktop 和 speaches 容器运行。",
-    pluginSettings: "插件设置",
-    editing: "正在编辑",
-    asrEditingValue: "选择“自定义档案”，或点击“新增档案”。",
-    profileName: "档案名称",
-    localSpeachesAsr: "本机 Speaches ASR",
-    apiType: "接口类型",
-    whisperCompatible: "Whisper 兼容接口",
-    apiBaseUrl: "接口地址",
-    modelName: "模型名称",
-    vadFilter: "VAD 过滤",
-    auto: "自动",
-    apiKey: "API 密钥",
-    afterSave: "保存后",
-    asrAfterSaveValue: "回到“任务与字幕”，选择原音频语言，然后开始抽取。",
-    notes: "注意事项",
-    speachesFirstDownload: "第一次启动 Speaches 时会下载模型，等待时间会更长。",
-    speachesReuseModel: "再次使用会复用已经下载的模型。",
-    doNotCloseDocker: "识别时不要关闭 Docker Desktop。",
-    wrongSubtitleLanguage: "字幕语种不对时，先选择正确的原音频语言，再重新 ASR。",
-    copyCommand: "复制命令",
-    copied: "已复制",
-
-    llmTitle: "翻译模型配置说明",
-    llmDocumentTitle: "翻译模型配置说明 - SubVN",
-    llmLead: "翻译模型 API 用来把原文字幕翻译成目标语言。设置完成后，回到“任务与字幕”页开始抽取，或对已有原文重新翻译。",
-    llmTemplatesTitle: "内置模板",
-    llmTemplateIntro: "插件内置硅基流动、阿里云百炼、火山引擎和 OpenRouter 档案。选择对应模板并填入 API Key 即可使用；默认模型已填好，也可以在“模型名称”中选择或输入平台支持的模型 ID。",
-    siliconflow: "硅基流动",
-    bailian: "阿里云百炼",
-    volcengine: "火山引擎",
-    siliconflowKeyStep: "在硅基流动控制台创建 API Key。",
-    bailianLlmKeyStep: "在百炼控制台创建 API Key。",
-    volcengineKeyStep: "在火山引擎方舟控制台创建 API Key。",
-    openrouterKeyStep: "在 OpenRouter 创建 API Key。",
-    chooseSiliconflowStep: "在插件“翻译模型”里选择“硅基流动”。",
-    chooseBailianLlmStep: "在插件“翻译模型”里选择“阿里云百炼”。",
-    chooseVolcengineStep: "在插件“翻译模型”里选择“火山引擎”。",
-    chooseOpenrouterStep: "在插件“翻译模型”里选择“OpenRouter”。",
-    fillLlmKeyStep: "把 API Key 填入“API 密钥”。",
-    chooseLlmModelStep: "需要更换模型时，在“模型名称”里选择或填写模型 ID。",
-    llmTemplateFreeNote: "以上均有新用户免费额度或免费模型，有效期以官方页面为准。",
-    openaiCompatibleFormat: "OpenAI 兼容格式",
-    anthropicCompatibleFormat: "Anthropic 兼容格式",
-    openaiCompatibleBody: "适用于 OpenAI、DeepSeek、硅基流动、OpenRouter，以及其他兼容 Chat Completions 的平台。",
-    anthropicCompatibleBody: "适用于 Anthropic Claude，或提供 Anthropic Messages 兼容接口的平台。",
-    llmFieldsTitle: "插件里怎么填",
-    customLlmTitle: "自定义档案",
-    llmCustomIntro: "自定义档案用于接入其他翻译模型服务。新增档案后，按服务商文档填写接口格式、接口地址、模型名称和 API Key。LM Studio、Ollama 或其他 llama 本地模型工具只要提供兼容接口，也可以用自定义档案接入。",
-    llmFormatField: "接口格式",
-    llmBaseUrlField: "接口地址",
-    llmModelField: "模型名称",
-    llmApiKeyField: "API 密钥",
-    llmProfileNameValue: "写一个自己能认出来的名称，只影响档案列表显示。",
-    llmFormatValue: "接入 Chat Completions 风格接口时选择“OpenAI 兼容格式”；接入 Anthropic Messages 风格接口时选择“Anthropic 兼容格式”。",
-    llmBaseUrlValue: "填写服务商提供的 API Base URL。本机模型服务也填写它自己的本机地址，例如 http://127.0.0.1:1234/v1 或 http://127.0.0.1:11434/v1。",
-    modelValue: "填写平台控制台、文档或本地模型工具里显示的模型 ID。",
-    apiKeyValue: "填写该服务创建的 API Key；本地模型工具如果不校验密钥，可以填写任意占位文本。",
-    targetLanguage: "目标语言",
-    translationWorkers: "翻译并发",
-    llmTargetLanguageValue: "选择字幕要翻译成的语言。保存后，新任务和“重新翻译字幕”都会使用当前目标语言。",
-    llmWorkersValue: "控制同时请求翻译模型的字幕分组数量。遇到限流或返回不稳定时调低。",
-    llmAfterSaveValue: "新任务会使用当前翻译档案；已有原文字幕可以点击“重新翻译字幕”。",
-    llmJsonNote: "翻译模型需要稳定按插件要求返回结构化结果；部分模型的内容审查可能较严格，如果经常失败，可以更换模型或降低翻译并发。",
-    llmRetranslateNote: "“重新翻译字幕”只会使用已有原文重新调用翻译模型，不会重新调用 ASR。",
-    llmServerNote: "翻译字幕时保持本地模型服务运行。",
-    llmTargetLanguageNote: "目标语言在插件“目标语言”里选择，保存后新任务和重翻译会按当前目标语言执行。"
   },
   en: {
     backSettings: "← Back to Settings",
@@ -389,9 +276,6 @@ function normalizeLocaleCode(value) {
   if (normalized.startsWith("vi")) {
     return "vi";
   }
-  if (normalized.startsWith("zh")) {
-    return "zh";
-  }
   if (normalized.startsWith("en")) {
     return "en";
   }
@@ -403,7 +287,7 @@ function applyLocale(locale) {
   const fallback = I18N[DEFAULT_LOCALE];
   const translate = key => dictionary[key] ?? fallback[key] ?? key;
 
-  document.documentElement.lang = locale === "vi" ? "vi" : locale === "zh" ? "zh-CN" : "en";
+  document.documentElement.lang = locale === "vi" ? "vi" : "en";
   document.querySelectorAll("[data-i18n]").forEach(element => {
     element.textContent = translate(element.dataset.i18n);
   });

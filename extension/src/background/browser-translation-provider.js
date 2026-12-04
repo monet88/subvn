@@ -50,7 +50,7 @@ export const FuguangBrowserTranslationProvider = (() => {
       content = await withPromiseTimeout(
         request,
         timeoutMs,
-        "翻译模型请求超时",
+        "Yêu cầu model dịch quá hạn",
         translationContext.options.signal,
         error => requestController.abort(error)
       );
@@ -168,7 +168,7 @@ export const FuguangBrowserTranslationProvider = (() => {
         "content-type": "application/json"
       },
       body: JSON.stringify(body)
-    }, timeoutMs, "翻译模型", options.signal, {
+    }, timeoutMs, "model dịch", options.signal, {
       requestTransport: options.requestTransport,
       provider: normalizeProviderType(config.providerType),
       operationType: "translation",
@@ -232,7 +232,7 @@ export const FuguangBrowserTranslationProvider = (() => {
         system,
         messages: user
       })
-    }, timeoutMs, "翻译模型", options.signal, {
+    }, timeoutMs, "model dịch", options.signal, {
       requestTransport: options.requestTransport,
       provider: "anthropic",
       operationType: "translation",
@@ -339,7 +339,7 @@ export const FuguangBrowserTranslationProvider = (() => {
         throw translationAbortError(signal.reason);
       }
       if (timedOut || controller.signal.aborted) {
-        throw browserTranslationDeliveryAmbiguousError(`${label}请求超时（${Math.round(timeoutMs / 1000)} 秒）`);
+        throw browserTranslationDeliveryAmbiguousError(`${label} quá hạn (${Math.round(timeoutMs / 1000)} giây)`);
       }
       throw browserTranslationDeliveryAmbiguousError(error?.message || `${label}网络请求失败`, error);
     } finally {
@@ -383,7 +383,7 @@ export const FuguangBrowserTranslationProvider = (() => {
   }
 
   function translationAbortError(reason) {
-    const error = new Error(reason?.message || "任务已停止。");
+    const error = new Error(reason?.message || "Tác vụ đã dừng.");
     error.name = "AbortError";
     error[BROWSER_TRANSLATION_ABORT_ERROR_BRAND] = true;
     if (reason instanceof Error) {
@@ -540,12 +540,12 @@ export const FuguangBrowserTranslationProvider = (() => {
     } catch (initialError) {
       const match = text.match(/\{[\s\S]*\}/);
       if (!match) {
-        throw browserTranslationRepairableError("模型返回的 JSON 无法自动修复。", initialError);
+        throw browserTranslationRepairableError("JSON trả về từ model không tự sửa được.", initialError);
       }
       try {
         return JSON.parse(match[0]);
       } catch (repairError) {
-        throw browserTranslationRepairableError("模型返回的 JSON 无法自动修复。", repairError);
+        throw browserTranslationRepairableError("JSON trả về từ model không tự sửa được.", repairError);
       }
     }
   }

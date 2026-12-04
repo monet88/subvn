@@ -49,7 +49,7 @@ export function createOffscreenBrowserTranslationExecutor(options = {}) {
         failures: [],
         error: {
           name: String(error?.name || "Error"),
-          message: String(error?.message || error || "翻译失败。"),
+          message: String(error?.message || error || "Dịch thất bại."),
           code: String(error?.code || ""),
           status: Number.isFinite(Number(error?.status)) ? Number(error.status) : 0,
           deliveryAmbiguous: FuguangBrowserTranslationProvider.browserTranslationErrorIsDeliveryAmbiguous(error)
@@ -129,7 +129,7 @@ function throwIfAborted(signal) {
 }
 
 function abortError(reason) {
-  const error = reason instanceof Error ? reason : new Error(String(reason || "任务已停止。"));
+  const error = reason instanceof Error ? reason : new Error(String(reason || "Tác vụ đã dừng."));
   error.name = "AbortError";
   return error;
 }

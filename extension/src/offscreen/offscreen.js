@@ -173,14 +173,14 @@ async function deliverWebFfmpegExtractionTerminal(message, terminal = {}) {
       if (response?.ok && (response.accepted || response.duplicate || response.stale || response.cancelled || response.failed)) {
         return response;
       }
-      lastError = new Error(response?.error || "Service Worker 尚未确认音频抽取终态。");
+      lastError = new Error(response?.error || "Service Worker chưa xác nhận trạng thái cuối của trích xuất audio.");
     } catch (error) {
       lastError = error;
     }
     attempt += 1;
     await abortableOffscreenDelay(Math.min(5000, 250 * (2 ** Math.min(attempt, 5))), message?.abortSignal);
   }
-  throw lastError || new Error("音频抽取终态未能交付给 Service Worker。");
+  throw lastError || new Error("Không gửi được trạng thái cuối của trích xuất audio cho Service Worker.");
 }
 
 async function runOffscreenJobOperation(message, operation) {
@@ -246,7 +246,7 @@ function cancelOffscreenJob(jobId, runToken = "") {
   const controllers = offscreenJobAbortControllers.get(operationKey);
   const hasActiveOperation = Boolean(controllers?.size);
   for (const controller of controllers || []) {
-    controller.abort(new Error("任务已停止。"));
+    controller.abort(new Error("Tác vụ đã dừng."));
   }
   offscreenJobAbortControllers.delete(operationKey);
   const ownsCurrentWebFfmpegRequest = [...webFfmpegPending.values()]
@@ -254,7 +254,7 @@ function cancelOffscreenJob(jobId, runToken = "") {
       ? pending.operationKey === operationKey
       : (!targetRunToken && pending.jobId === targetJobId));
   if (hasActiveOperation && ownsCurrentWebFfmpegRequest) {
-    resetWebFfmpegFrame(new Error("任务已停止。"));
+    resetWebFfmpegFrame(new Error("Tác vụ đã dừng."));
   }
   return { ok: true, cancelled: true };
 }
@@ -308,19 +308,33 @@ window.addEventListener("message", event => {
   if (message.type === "error") {
     webFfmpegPending.delete(message.id);
     pending.clear?.();
-    pending.reject(new Error(message.error || "Web FFmpeg 返回错误。"));
+    pending.reject(new Error(message.error || "Web FFmpeg trả về lỗi."));
   }
 });
+
+function looksLikeMediaBuffer(buffer) {
+  if (!buffer.byteLength) {
+    return false;
+  }
+  // A 200 response can still carry an HTML/JSON error page; detect the common ones.
+  const first = new Uint8Array(buffer, 0, 1)[0];
+  return first !== 0x3c && first !== 0x7b; // "<" (HTML) or "{" (JSON)
+}
+
+function bufferPreviewText(buffer) {
+  const bytes = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 40));
+  return [...bytes].map(b => b < 0x20 || b > 0x7e ? "." : String.fromCharCode(b)).join("");
+}
 
 async function extractAudioWithWebFfmpeg(message) {
   const sourceUrl = String(message.sourceUrl || "");
   if (!isFetchableMediaSourceUrl(sourceUrl)) {
-    throw new Error("媒体源地址不是有效的 HTTP 或本地文件地址。");
+    throw new Error("Địa chỉ nguồn media không phải HTTP hoặc file cục bộ hợp lệ.");
   }
   reportWebFfmpegExtractionProgress(message, {
     phase: "loading",
     percent: 1,
-    message: "正在准备 Web FFmpeg"
+    message: "Đang chuẩn bị Web FFmpeg"
   });
   await ensureWebFfmpegFrameForJob(message.webFfmpegUrl, message.abortSignal);
   warmWebFfmpegFrame();
@@ -336,32 +350,71 @@ async function extractAudioWithWebFfmpeg(message) {
   if (shouldUseLocalMediaChunkedExtraction(message)) {
     return extractLocalMediaAudioWithWebFfmpeg(message);
   }
+  if (message.mseTapCacheUrl) {
+    return extractMseTapAudioWithWebFfmpeg(message);
+  }
   for (let attempt = 0; attempt < 2; attempt += 1) {
     reportWebFfmpegExtractionProgress(message, {
       phase: "download",
       percent: 5,
-      message: attempt ? "正在重新下载媒体文件" : "正在下载媒体文件"
+      message: attempt ? "Đang tải lại file media" : "Đang tải file media"
     });
-    let response;
-    try {
-      const fetchOptions = isLocalFileMediaSourceUrl(sourceUrl)
-        ? { signal: message.abortSignal }
-        : buildMediaFetchOptions(message);
-      response = await fetchMediaSourceWithRangeFallback(sourceUrl, fetchOptions);
-    } catch (error) {
-      if (isLocalFileMediaSourceUrl(sourceUrl)) {
-        throw new Error(`本地媒体文件读取失败：${error.message || String(error)}。请确认文件仍可访问，并在扩展详情中允许访问文件网址。`);
-      }
-      throw error;
+    const fetchOptions = isLocalFileMediaSourceUrl(sourceUrl)
+      ? { signal: message.abortSignal }
+      : buildMediaFetchOptions(message);
+    let response = null;
+    let lastStatus = 0;
+    let lastError = null;
+
+    const mirrorUrls = [sourceUrl, ...bilibiliUposMirrorUrls(sourceUrl)];
+    if (mirrorUrls.length > 1 && message.mediaHeaderLease) {
+      // bilivideo.com mirrors reject extension-origin fetches without a page Referer;
+      // extend the job's header rules to cover the swap hosts before trying them.
+      await updateMediaHeaderRuleDomains(message, mirrorUrls).catch(() => null);
     }
-    if (!mediaFetchResponseLooksUsable(response, sourceUrl)) {
-      throw new Error(`媒体文件下载失败：HTTP ${response.status}`);
+    for (let mirrorIndex = 0; mirrorIndex < mirrorUrls.length; mirrorIndex += 1) {
+      const fetchUrl = mirrorUrls[mirrorIndex];
+      if (mirrorIndex > 0) {
+        reportWebFfmpegExtractionProgress(message, {
+          phase: "download",
+          percent: 5,
+          message: "Đang tải lại file media"
+        });
+      }
+      try {
+        const mirrorFetchOptions = isLocalFileMediaSourceUrl(fetchUrl)
+          ? fetchOptions
+          : mediaFetchOptionsForUrl(fetchOptions, fetchUrl);
+        response = await fetchMediaSourceWithRangeFallback(fetchUrl, mirrorFetchOptions);
+      } catch (error) {
+        if (isLocalFileMediaSourceUrl(sourceUrl)) {
+          throw new Error(`Đọc file media cục bộ thất bại: ${error.message || String(error)}. Hãy chắc chắn file vẫn truy cập được và cho phép truy cập file URL trong chi tiết extension.`);
+        }
+        lastError = error;
+        response = null;
+        continue;
+      }
+      if (mediaFetchResponseLooksUsable(response, fetchUrl)) {
+        lastError = null;
+        break;
+      }
+      lastStatus = response.status;
+      response = null;
+    }
+    if (!response) {
+      if (lastError) {
+        throw lastError;
+      }
+      throw new Error(`Tải file media thất bại: HTTP ${lastStatus || 0}`);
     }
     const buffer = await response.arrayBuffer();
+    if (!buffer.byteLength || !looksLikeMediaBuffer(buffer)) {
+      throw new Error(`File tải về không phải media hợp lệ (HTTP ${response.status}, content-type "${response.headers.get("content-type") || "không rõ"}", ${buffer.byteLength} bytes, đầu file: ${bufferPreviewText(buffer)}). Có thể URL media đã hết hạn — hãy tải lại trang rồi thử lại.`);
+    }
     reportWebFfmpegExtractionProgress(message, {
       phase: "ffmpeg",
       percent: 50,
-      message: "媒体文件已下载，正在提取音频"
+      message: "Đã tải xong file media, đang trích xuất audio"
     });
     const id = `extract-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     try {
@@ -384,7 +437,7 @@ async function extractAudioWithWebFfmpeg(message) {
         reportWebFfmpegExtractionProgress(message, {
           phase: "ffmpeg",
           percent: 50 + (Number(progress.percent || 0) * 0.49),
-          message: "正在用 Web FFmpeg 提取音频"
+          message: "Đang trích xuất audio bằng Web FFmpeg"
         });
       });
       return persistWebFfmpegAudioResult(result, message.cacheNamespace || id);
@@ -399,12 +452,63 @@ async function extractAudioWithWebFfmpeg(message) {
       reportWebFfmpegExtractionProgress(message, {
         phase: "loading",
         percent: 5,
-        message: "Web FFmpeg 运行异常，正在重新加载后重试"
+        message: "Web FFmpeg gặp lỗi, đang tải lại rồi thử lại"
       });
       await reloadWebFfmpegFrame(message.webFfmpegUrl, message.abortSignal);
     }
   }
-  throw new Error("Web FFmpeg 音频提取失败。");
+  throw new Error("Trích xuất audio bằng Web FFmpeg thất bại.");
+}
+
+// MSE tap audio arrives as a 16 kHz mono WAV the service worker staged in the
+// Web FFmpeg audio cache; no download happens (see docs/mse-tap-youtube-design.md).
+async function extractMseTapAudioWithWebFfmpeg(message) {
+  const cache = await caches.open("fuguang-web-ffmpeg-audio");
+  const cached = await cache.match(String(message.mseTapCacheUrl || ""));
+  if (!cached) {
+    throw new Error("Không tìm thấy audio do MSE tap thu thập — hãy phát video rồi chạy lại preload.");
+  }
+  const buffer = await cached.arrayBuffer();
+  // Segment math must follow the WAV's real length, not the video's duration:
+  // the tap only collects what playback produced, and padding chunk records to
+  // the video duration creates silence-only chunks that fail ASR forever.
+  const wavSeconds = Math.max(0, Math.floor((buffer.byteLength - 44) / 2 / 16000));
+  reportWebFfmpegExtractionProgress(message, {
+    phase: "ffmpeg",
+    percent: 50,
+    message: "Đã nhận audio từ MSE tap, đang trích xuất"
+  });
+  const id = `extract-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  try {
+    const result = await requestWebFfmpegForJob(message, {
+      app: WEB_FFMPEG_APP,
+      type: "extract-audio",
+      id,
+      file: {
+        name: message.fileName || "mse-tap.wav",
+        mime: message.mime || "audio/wav",
+        buffer
+      },
+      options: {
+        format: "mp3",
+        chunkSeconds: message.asrChunkSeconds || message.chunkSeconds,
+        overlapSeconds: WEB_FFMPEG_ASR_CONTEXT_OVERLAP_SECONDS,
+        duration: wavSeconds > 0 ? wavSeconds : message.duration
+      }
+    }, [buffer], progress => {
+      reportWebFfmpegExtractionProgress(message, {
+        phase: "ffmpeg",
+        percent: 50 + (Number(progress.percent || 0) * 0.49),
+        message: "Đang trích xuất audio bằng Web FFmpeg"
+      });
+    });
+    return persistWebFfmpegAudioResult(result, message.cacheNamespace || id);
+  } catch (error) {
+    if (isRecoverableWebFfmpegRuntimeError(error, message.abortSignal)) {
+      resetWebFfmpegFrame(error);
+    }
+    throw error;
+  }
 }
 
 function isRecoverableWebFfmpegRuntimeError(error, signal = null) {
@@ -412,11 +516,12 @@ function isRecoverableWebFfmpegRuntimeError(error, signal = null) {
     return false;
   }
   const message = String(error?.message || error || "");
-  if (/任务已停止|cancel(?:led|ed)|aborted/i.test(message)) {
+  if (/任务已停止|Tác vụ đã dừng|cancel(?:led|ed)|aborted/i.test(message)) {
     return false;
   }
   return /memory access out of bounds|\bRuntimeError\b|WebAssembly|\bwasm\b/i.test(message) ||
-    (/FFmpeg 提取失败：FFmpeg 执行异常/.test(message) && /返回码 未知/.test(message));
+    (/FFmpeg 提取失败：FFmpeg 执行异常/.test(message) && /返回码 未知/.test(message)) ||
+    (/Trích xuất FFmpeg thất bại:\s*FFmpeg gặp lỗi/.test(message) && /exit code không xác định/.test(message));
 }
 
 function isFetchableMediaSourceUrl(rawUrl = "") {
@@ -450,6 +555,31 @@ function hasRangeRequestHeader(headers = {}) {
   return Object.keys(headers || {}).some(key => String(key).toLowerCase() === "range");
 }
 
+const BILIBILI_UPOS_FALLBACK_HOSTS = [
+  "upos-sz-mirrorcosov.bilivideo.com",
+  "upos-sz-mirror08c.bilivideo.com",
+  "upos-sz-mirrorhw.bilivideo.com",
+  "upos-sz-mirrorcoso1.bilivideo.com"
+];
+
+function bilibiliUposMirrorUrls(sourceUrl) {
+  let url;
+  try {
+    url = new URL(String(sourceUrl || ""));
+  } catch {
+    return [];
+  }
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    !/^upos-[a-z0-9-]+\.(?:bilivideo\.(?:com|cn)|akamaized\.net)$/i.test(url.hostname) ||
+    !url.pathname.startsWith("/upgc")
+  ) {
+    return [];
+  }
+  return BILIBILI_UPOS_FALLBACK_HOSTS
+    .filter(host => host !== url.hostname)
+    .map(host => `${url.protocol}//${host}${url.pathname}${url.search}`);
+}
 async function fetchMediaSourceWithRangeFallback(sourceUrl, fetchOptions = {}) {
   const response = await fetch(sourceUrl, fetchOptions);
   if (
@@ -467,7 +597,7 @@ function getLocalMediaExtractor() {
   if (!globalThis.FuguangLocalMediaExtractorInstance) {
     const factory = globalThis.FuguangLocalMediaExtractor?.createLocalMediaExtractor;
     if (typeof factory !== "function") {
-      throw new Error("本地媒体抽取模块未加载，请重新加载扩展后重试。");
+      throw new Error("Module trích xuất media cục bộ chưa tải; hãy tải lại extension rồi thử lại.");
     }
     globalThis.FuguangLocalMediaExtractorInstance = factory({
       WEB_FFMPEG_ASR_CONTEXT_OVERLAP_SECONDS,
@@ -626,27 +756,27 @@ async function extractMseFragmentAudioWithWebFfmpeg(message) {
   const hasInit = fragments.some(fragment => fragment.segmentType === "init");
   const mediaFragments = fragments.filter(fragment => fragment.segmentType !== "init");
   if (!hasInit || !mediaFragments.length) {
-    throw new Error("MSE/fMP4 媒体源缺少初始化片段或媒体片段，无法装配音频。");
+    throw new Error("Nguồn MSE/fMP4 thiếu init segment hoặc media segment, không lắp ráp được audio.");
   }
   reportWebFfmpegExtractionProgress(message, {
     phase: "download",
     percent: 5,
     totalSegments: fragments.length,
-    message: "正在下载 MSE/fMP4 音频片段"
+    message: "Đang tải audio MSE/fMP4"
   });
   const fetchOptions = buildMediaFetchOptions(message);
   await updateMediaHeaderRuleDomains(message, fragments.map(fragment => fragment.url));
   const downloaded = await downloadMseFragmentBuffers(fragments, fetchOptions, message);
   const inputBuffer = concatenateArrayBuffers(downloaded.map(item => item.buffer));
   if (!inputBuffer.byteLength) {
-    throw new Error("MSE/fMP4 片段装配结果为空。");
+    throw new Error("Kết quả lắp ráp MSE/fMP4 rỗng.");
   }
   reportWebFfmpegExtractionProgress(message, {
     phase: "ffmpeg",
     percent: 50,
     downloadedSegments: downloaded.length,
     totalSegments: fragments.length,
-    message: "MSE/fMP4 片段已装配，正在提取音频"
+    message: "Đã lắp ráp segment MSE/fMP4, đang trích xuất audio"
   });
   const id = `extract-mse-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const result = await requestWebFfmpegForJob(message, {
@@ -671,8 +801,8 @@ async function extractMseFragmentAudioWithWebFfmpeg(message) {
       downloadedSegments: downloaded.length,
       totalSegments: fragments.length,
       message: progress.message
-        ? `正在用 Web FFmpeg 提取 MSE/fMP4 音频：${progress.message}`
-        : "正在用 Web FFmpeg 提取 MSE/fMP4 音频"
+        ? `Đang trích xuất audio MSE/fMP4 bằng Web FFmpeg: ${progress.message}`
+        : "Đang trích xuất audio MSE/fMP4 bằng Web FFmpeg"
     });
   });
   const persisted = await persistWebFfmpegAudioResult(result, message.cacheNamespace || id);
@@ -693,9 +823,9 @@ async function extractDashAudioWithWebFfmpeg(message) {
     reportWebFfmpegExtractionProgress(message, {
       phase: "playlist",
       percent: 3,
-      message: "正在解析 DASH 音频清单"
+      message: "Đang phân tích manifest DASH"
     });
-    const text = await fetchText(sourceUrl, fetchOptions, "DASH MPD 下载失败");
+    const text = await fetchText(sourceUrl, fetchOptions, "Tải DASH MPD thất bại");
     const dashAudio = selectDashAudioFragments(text, sourceUrl, duration, dashParser);
     fragments = dashAudio.fragments;
     duration = pickFiniteNumber(dashAudio.duration, duration);
@@ -706,26 +836,26 @@ async function extractDashAudioWithWebFfmpeg(message) {
   const hasInit = fragments.some(fragment => fragment.segmentType === "init");
   const mediaFragments = fragments.filter(fragment => fragment.segmentType !== "init");
   if (!hasInit || !mediaFragments.length) {
-    throw new Error("DASH 音频轨缺少初始化片段或媒体片段，无法装配音频。");
+    throw new Error("Track DASH thiếu init segment hoặc media segment, không lắp ráp được audio.");
   }
   reportWebFfmpegExtractionProgress(message, {
     phase: "download",
     percent: 5,
     totalSegments: fragments.length,
-    message: "正在下载 DASH 音频片段"
+    message: "Đang tải audio DASH"
   });
   await updateMediaHeaderRuleDomains(message, [sourceUrl, ...fragments.map(fragment => fragment.url)]);
   const downloaded = await downloadMseFragmentBuffers(fragments, fetchOptions, message);
   const inputBuffer = concatenateArrayBuffers(downloaded.map(item => item.buffer));
   if (!inputBuffer.byteLength) {
-    throw new Error("DASH 音频片段装配结果为空。");
+    throw new Error("Kết quả lắp ráp audio DASH rỗng.");
   }
   reportWebFfmpegExtractionProgress(message, {
     phase: "ffmpeg",
     percent: 50,
     downloadedSegments: downloaded.length,
     totalSegments: fragments.length,
-    message: "DASH 音频片段已装配，正在提取音频"
+    message: "Đã lắp ráp audio DASH, đang trích xuất"
   });
   const id = `extract-dash-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const result = await requestWebFfmpegForJob(message, {
@@ -750,8 +880,8 @@ async function extractDashAudioWithWebFfmpeg(message) {
       downloadedSegments: downloaded.length,
       totalSegments: fragments.length,
       message: progress.message
-        ? `正在用 Web FFmpeg 提取 DASH 音频：${progress.message}`
-        : "正在用 Web FFmpeg 提取 DASH 音频"
+        ? `Đang trích xuất audio DASH bằng Web FFmpeg: ${progress.message}`
+        : "Đang trích xuất audio DASH bằng Web FFmpeg"
     });
   });
   const persisted = await persistWebFfmpegAudioResult(result, message.cacheNamespace || id);
@@ -779,7 +909,7 @@ async function downloadMseFragmentBuffers(fragments, fetchOptions, message) {
         fragment.url,
         fetchOptions,
         fragment.byteRange,
-        `MSE/fMP4 片段下载失败（第 ${itemIndex + 1}/${fragments.length} 个）`
+        `Tải segment MSE/fMP4 thất bại (thứ ${itemIndex + 1}/${fragments.length})`
       );
       results[itemIndex] = { fragment, buffer };
       completed += 1;
@@ -788,7 +918,7 @@ async function downloadMseFragmentBuffers(fragments, fetchOptions, message) {
         percent: 5 + (completed / Math.max(1, fragments.length)) * 40,
         downloadedSegments: completed,
         totalSegments: fragments.length,
-        message: `正在下载 MSE/fMP4 音频片段 ${completed}/${fragments.length}`
+        message: `Đang tải audio MSE/fMP4 ${completed}/${fragments.length}`
       });
     }
   }
@@ -802,12 +932,12 @@ async function collectSpeechAudioWithWebFfmpeg(message) {
     ? file.buffer
     : await readPersistedWebFfmpegAudioFile(file).catch(() => null);
   if (!buffer) {
-    throw new Error("缺少可收集语音窗口的音频文件。");
+    throw new Error("Thiếu file audio để thu thập cửa sổ giọng nói.");
   }
   reportWebFfmpegExtractionProgress(message, {
     phase: "loading",
     percent: 1,
-    message: "正在准备 Web FFmpeg 语音窗口"
+    message: "Đang chuẩn bị Web FFmpeg cửa sổ giọng nói"
   });
   await ensureWebFfmpegFrameForJob(message.webFfmpegUrl, message.abortSignal);
   warmWebFfmpegFrame();
@@ -833,7 +963,7 @@ async function collectSpeechAudioWithWebFfmpeg(message) {
     reportWebFfmpegExtractionProgress(message, {
       phase: "collect",
       percent: 92 + (Number(progress.percent || 0) / 100) * 6,
-      message: progress.message || "正在按 VAD 收集语音窗口"
+      message: progress.message || "Đang thu thập cửa sổ giọng nói theo VAD"
     });
   });
   return persistWebFfmpegAudioResult(result, message.cacheNamespace || id);
@@ -862,7 +992,7 @@ async function prepareDurableAsrLogicalAudio({ file, webFfmpegUrl, cacheNamespac
   }, transfer);
   throwIfOffscreenJobAborted(abortSignal);
   const output = result?.file;
-  if (!(output?.buffer instanceof ArrayBuffer)) throw new Error("Web FFmpeg 没有返回合并后的识别音频。");
+  if (!(output?.buffer instanceof ArrayBuffer)) throw new Error("Web FFmpeg không trả về audio nhận dạng đã merge.");
   const namespace = safeCachePathPart(cacheNamespace || "asr-logical");
   const cacheUrl = new URL(`${WEB_FFMPEG_AUDIO_CACHE_PREFIX}/${namespace}/logical.mp3`, WEB_FFMPEG_AUDIO_CACHE_ORIGIN).href;
   const cache = await caches.open(WEB_FFMPEG_AUDIO_CACHE);
@@ -898,7 +1028,7 @@ async function extractHlsAudioWithWebFfmpeg(message) {
   const master = parseHlsMasterPlaylist(playlistText, playlistUrl);
   if (master.variants.length) {
     if (master.variants.every(hlsVariantIsClearlyVideoOnly)) {
-      throw new Error("当前 HLS master 只包含纯视频变体，没有可用音频轨；请刷新媒体源或选择包含音频的来源。");
+      throw new Error("HLS master hiện chỉ có biến thể thuần video, không có track audio; hãy làm mới nguồn media hoặc chọn nguồn có audio.");
     }
     const variant = chooseHlsVariantForAsr(master.variants);
     await updateMediaHeaderRuleDomains(message, master.variants.map(item => item.url));
@@ -910,14 +1040,14 @@ async function extractHlsAudioWithWebFfmpeg(message) {
     pickFiniteNumber(message.duration, 0)
   );
   if (hlsPlaylistIsClearlyVideoOnly(playlistUrl, playlistText, message, hlsUrlHelpers)) {
-    throw new Error("当前 HLS 播放列表是纯视频轨，没有可用音频轨；已尝试音频候选但未找到可用来源。");
+    throw new Error("Playlist HLS hiện là track thuần video, không có track audio; đã thử các ứng viên audio nhưng không tìm thấy nguồn dùng được.");
   }
   await updateMediaHeaderRuleDomains(message, hlsMediaHeaderRuleUrls(media));
   if (media.unsupportedEncryption) {
-    throw new Error(`当前 HLS 使用 ${media.unsupportedEncryption} 加密，浏览器内 Web FFmpeg 暂不能预处理。`);
+    throw new Error(`HLS hiện dùng mã hoá ${media.unsupportedEncryption}, Web FFmpeg trong trình duyệt chưa xử lý trước được.`);
   }
   if (!media.segments.length) {
-    throw new Error("HLS 播放列表里没有可下载的媒体切片。");
+    throw new Error("Playlist HLS không có media slice nào tải được.");
   }
   const groups = buildHlsInternalExtractionGroups(media, logicalChunkSeconds, {
     longFile: isLongFileAsrMode(message),
@@ -931,7 +1061,7 @@ async function extractHlsAudioWithWebFfmpeg(message) {
     downloadedSegments: 0,
     totalSegments: media.segments.length,
     readySeconds: 0,
-    message: `已解析播放列表，共 ${media.segments.length} 个媒体切片，准备生成 ${groups.length} 个内部媒体切片`
+    message: `Đã phân tích playlist: ${media.segments.length} media slice, chuẩn bị tạo ${groups.length} media slice nội bộ`
   });
   const internalChunks = [];
   const logicalState = createHlsLogicalChunkState(logicalChunkSeconds, {
@@ -952,7 +1082,7 @@ async function extractHlsAudioWithWebFfmpeg(message) {
       downloadedSegments,
       totalSegments: media.segments.length,
       readySeconds: internalChunksReadySeconds(internalChunks),
-      message: `正在下载第 ${index + 1}/${groups.length} 个内部媒体切片`
+      message: `Đang tải media slice nội bộ ${index + 1}/${groups.length}`
     });
     return downloadHlsGroupResources(group, fetchOptions, index, progress => {
       const segmentId = hlsSegmentDownloadIdentity(progress.segment);
@@ -969,7 +1099,7 @@ async function extractHlsAudioWithWebFfmpeg(message) {
           downloadedSegments,
           totalSegments: media.segments.length,
           readySeconds: internalChunksReadySeconds(internalChunks),
-          message: `下载第 ${index + 1}/${groups.length} 组：已完成 ${progress.completed}/${progress.total} 个媒体切片`
+          message: `Tải nhóm ${index + 1}/${groups.length}: xong ${progress.completed}/${progress.total} media slice`
         });
       }
     }).then(
@@ -989,7 +1119,7 @@ async function extractHlsAudioWithWebFfmpeg(message) {
         downloadedSegments,
         totalSegments: media.segments.length,
         readySeconds: internalChunksReadySeconds(internalChunks),
-        message: `正在重置 Web FFmpeg 工作区，准备处理第 ${index + 1}/${groups.length} 个内部媒体切片`
+        message: `Đang reset workspace Web FFmpeg để xử lý media slice nội bộ ${index + 1}/${groups.length}`
       });
       await reloadWebFfmpegFrame(message.webFfmpegUrl, message.abortSignal);
       recyclePolicy.noteRecycle(index);
@@ -1008,12 +1138,12 @@ async function extractHlsAudioWithWebFfmpeg(message) {
         downloadedSegments,
         totalSegments: media.segments.length,
         readySeconds: internalChunksReadySeconds(internalChunks),
-        message: `第 ${index + 1}/${groups.length} 组媒体下载失败，正在重新下载该组`
+        message: `Nhóm ${index + 1}/${groups.length} tải thất bại, đang tải lại nhóm này`
       });
       groupDownloadResult = await startGroupDownload(group, index);
       if (!groupDownloadResult.ok) {
         throwIfOffscreenJobAborted(message.abortSignal);
-        throw new Error(`${groupDownloadResult.error?.message || groupDownloadResult.error}（已重新下载第 ${index + 1}/${groups.length} 组，仍然失败；原错误：${originalDownloadError?.message || originalDownloadError}）`);
+        throw new Error(`${groupDownloadResult.error?.message || groupDownloadResult.error} (đã tải lại nhóm ${index + 1}/${groups.length}, vẫn thất bại; lỗi gốc: ${originalDownloadError?.message || originalDownloadError})`);
       }
     }
     const {
@@ -1083,7 +1213,7 @@ async function extractHlsAudioWithWebFfmpeg(message) {
           downloadedSegments,
           totalSegments: media.segments.length,
           readySeconds: internalChunksReadySeconds(internalChunks),
-          message: `Web FFmpeg 执行异常，正在重置工作区并重试第 ${index + 1}/${groups.length} 个内部媒体切片`
+          message: `Web FFmpeg lỗi, đang reset workspace và thử lại media slice nội bộ ${index + 1}/${groups.length}`
         });
         try {
           await reloadWebFfmpegFrame(message.webFfmpegUrl, message.abortSignal);
@@ -1121,7 +1251,7 @@ async function extractHlsAudioWithWebFfmpeg(message) {
           });
         } catch (retryError) {
           throwIfOffscreenJobAborted(message.abortSignal);
-          throw new Error(`${retryError.message || retryError}（已重置 Web FFmpeg 后重试，仍然失败；原错误：${error.message || error}）`);
+          throw new Error(`${retryError.message || retryError} (đã reset Web FFmpeg rồi thử lại, vẫn thất bại; lỗi gốc: ${error.message || error})`);
         }
       } else {
         recyclePolicy.noteFfmpegFailure();
@@ -1133,7 +1263,7 @@ async function extractHlsAudioWithWebFfmpeg(message) {
           downloadedSegments,
           totalSegments: media.segments.length,
           readySeconds: internalChunksReadySeconds(internalChunks),
-          message: `TS 拼接输入失败，正在重置 Web FFmpeg 并改用本地播放列表重试第 ${index + 1}/${groups.length} 个内部媒体切片`
+          message: `TS concat thất bại, đang reset Web FFmpeg và thử lại bằng playlist cục bộ cho media slice nội bộ ${index + 1}/${groups.length}`
         });
         throwIfOffscreenJobAborted(message.abortSignal);
         const fallbackInput = buildHlsFfmpegInput({
@@ -1166,7 +1296,7 @@ async function extractHlsAudioWithWebFfmpeg(message) {
           });
         } catch (fallbackError) {
           throwIfOffscreenJobAborted(message.abortSignal);
-          throw new Error(`${fallbackError.message || fallbackError}（已从 TS 拼接输入降级为本地播放列表，仍然失败；原错误：${error.message || error}）`);
+          throw new Error(`${fallbackError.message || fallbackError} (đã hạ từ TS concat xuống playlist cục bộ, vẫn thất bại; lỗi gốc: ${error.message || error})`);
         }
       }
     }
@@ -1211,7 +1341,7 @@ async function extractHlsAudioWithWebFfmpeg(message) {
       downloadedSegments,
       totalSegments: media.segments.length,
       readySeconds: internalChunksReadySeconds(internalChunks),
-      message: `已生成 ${index + 1}/${groups.length} 个内部媒体切片`
+      message: `Đã tạo ${index + 1}/${groups.length} media slice nội bộ`
     });
   }
   const tailGroups = collectHlsLogicalPartGroups(logicalState, null, true);
@@ -1279,8 +1409,8 @@ async function runHlsAudioExtraction(message, options) {
       totalSegments: options.totalSegments,
       readySeconds: internalChunksReadySeconds(options.internalChunks),
       message: progress.message
-        ? `第 ${options.index + 1}/${options.groupCount} 个内部媒体切片${options.fallback ? "（playlist 重试）" : ""}：${progress.message}`
-        : `正在转码第 ${options.index + 1}/${options.groupCount} 个内部媒体切片${options.fallback ? "（playlist 重试）" : ""}`
+        ? `Media slice nội bộ ${options.index + 1}/${options.groupCount}${options.fallback ? " (thử lại playlist)" : ""}: ${progress.message}`
+        : `Đang transcode media slice nội bộ ${options.index + 1}/${options.groupCount}${options.fallback ? " (thử lại playlist)" : ""}`
     });
   });
 }
@@ -1325,14 +1455,14 @@ async function splitHlsInternalChunkForAsr(message, internalChunk, logicalChunkS
       internalChunksTotal: groupCount,
       readySeconds: Math.round(coreStart),
       message: progress.message
-        ? `正在生成第 ${internalChunk.index + 1}/${groupCount} 个内部媒体切片的 ASR 短窗：${progress.message}`
-        : `正在生成第 ${internalChunk.index + 1}/${groupCount} 个内部媒体切片的 ASR 短窗`
+        ? `Đang tạo cửa sổ ngắn ASR cho media slice nội bộ ${internalChunk.index + 1}/${groupCount}: ${progress.message}`
+        : `Đang tạo cửa sổ ngắn ASR cho media slice nội bộ ${internalChunk.index + 1}/${groupCount}`
     });
   });
   const persisted = await persistWebFfmpegAudioResult(result, `${message.cacheNamespace || "hls"}-asr-${internalChunk.index}`);
   const chunks = (persisted.chunks || []).map((chunk, index) => hlsAsrSubchunkToAbsoluteChunk(internalChunk, chunk, index));
   if (!chunks.length) {
-    throw new Error("Web FFmpeg 没有生成可上传 ASR 的 HLS 短窗。");
+    throw new Error("Web FFmpeg không tạo được cửa sổ ngắn HLS để upload ASR.");
   }
   await deletePersistedWebFfmpegAudioFiles([internalChunk.file]);
   if (message.webFfmpegUrl) {
@@ -1342,7 +1472,7 @@ async function splitHlsInternalChunkForAsr(message, internalChunk, logicalChunkS
       internalChunksDone: internalChunk.index + 1,
       internalChunksTotal: groupCount,
       readySeconds: Math.round(coreEnd),
-      message: `已生成第 ${internalChunk.index + 1}/${groupCount} 个内部媒体切片的 ASR 短窗，正在回收 Web FFmpeg 工作区`
+      message: `Đã tạo cửa sổ ngắn ASR cho media slice nội bộ ${internalChunk.index + 1}/${groupCount}, đang thu hồi workspace Web FFmpeg`
     });
     await reloadWebFfmpegFrame(message.webFfmpegUrl, message.abortSignal);
   }
@@ -1571,7 +1701,7 @@ async function buildHlsLogicalAudioChunk(message, index, parts, groupCount) {
     internalChunksDone: normalizedParts.at(-1)?.index + 1 || 0,
     internalChunksTotal: groupCount,
     readySeconds: Math.round(end),
-    message: `正在合并第 ${index + 1} 个识别音频分段`
+    message: `Đang merge phân đoạn audio nhận dạng thứ ${index + 1}`
   });
   const files = [];
   const transfer = [];
@@ -1599,8 +1729,8 @@ async function buildHlsLogicalAudioChunk(message, index, parts, groupCount) {
       internalChunksTotal: groupCount,
       readySeconds: Math.round(end),
       message: progress.message
-        ? `第 ${index + 1} 个识别音频分段：${progress.message}`
-        : `正在合并第 ${index + 1} 个识别音频分段`
+        ? `Phân đoạn audio nhận dạng thứ ${index + 1}: ${progress.message}`
+        : `Đang merge phân đoạn audio nhận dạng thứ ${index + 1}`
     });
   });
   const persisted = await persistWebFfmpegAudioResult(result, `${message.cacheNamespace || "hls"}-logical-${index}`);
@@ -1665,12 +1795,12 @@ function mergeSpeechIntervals(intervals) {
 
 async function readPersistedWebFfmpegAudioFile(file) {
   if (!file?.cacheUrl) {
-    throw new Error("内部媒体切片缺少缓存地址，无法合并。");
+    throw new Error("Media slice nội bộ thiếu địa chỉ cache, không merge được.");
   }
   const cache = await caches.open(WEB_FFMPEG_AUDIO_CACHE);
   const response = await cache.match(file.cacheUrl);
   if (!response) {
-    throw new Error("内部音频缓存已失效，无法合并。");
+    throw new Error("Cache audio nội bộ đã hết hiệu lực, không merge được.");
   }
   return response.arrayBuffer();
 }
@@ -1808,7 +1938,7 @@ function selectDashAudioFragments(text, baseUrl, fallbackDuration = 0, dashParse
     );
   const representation = representations.find(item => !dashParser.isUnsupportedWebmOpusRepresentation(item)) || representations[0];
   if (!representation) {
-    throw new Error("DASH MPD 中没有可用音频轨。");
+    throw new Error("DASH MPD không có track audio nào dùng được.");
   }
   if (dashParser.isUnsupportedWebmOpusRepresentation(representation)) {
     throw new Error("DASH WebM/Opus fragments need a dedicated reconstruction path before ASR.");
@@ -1817,7 +1947,7 @@ function selectDashAudioFragments(text, baseUrl, fallbackDuration = 0, dashParse
   const fragments = dashParser.expandRepresentationFragments(representation, duration);
   if (!fragments.some(fragment => fragment.segmentType === "init") ||
       !fragments.some(fragment => fragment.segmentType === "media")) {
-    throw new Error("DASH 音频轨没有可装配的 init+media 分片。");
+    throw new Error("Track DASH không có phân đoạn init+media để lắp ráp.");
   }
   return { fragments, duration };
 }
@@ -1839,7 +1969,7 @@ function isLongFileAsrMode(message = {}) {
   return message.asrMode === "long-file" || message.longFileMode === true;
 }
 
-async function fetchText(url, options, label = "HLS 播放列表下载失败") {
+async function fetchText(url, options, label = "Tải playlist HLS thất bại") {
   return withMediaFetchRetry(label, async () => {
     const response = await fetch(url, mediaFetchOptionsForUrl(options, url));
     if (!response.ok) {
@@ -1849,7 +1979,7 @@ async function fetchText(url, options, label = "HLS 播放列表下载失败") {
   }, options?.signal);
 }
 
-async function fetchBinary(url, options, byteRange = null, label = "媒体切片下载失败") {
+async function fetchBinary(url, options, byteRange = null, label = "Tải media slice thất bại") {
   return withMediaFetchRetry(label, async () => {
     const targetOptions = mediaFetchOptionsForUrl(options, url);
     const response = await fetch(url, buildFetchOptionsWithByteRange(targetOptions, byteRange));
@@ -1858,11 +1988,11 @@ async function fetchBinary(url, options, byteRange = null, label = "媒体切片
     }
     const buffer = await response.arrayBuffer();
     if (!buffer?.byteLength) {
-      throw new Error("媒体切片下载结果为空。");
+      throw new Error("Kết quả tải media slice rỗng.");
     }
     const contentType = String(response.headers?.get?.("content-type") || "").toLowerCase();
     if ((contentType.includes("text/") || contentType.includes("json")) && looksLikeTextErrorBody(buffer)) {
-      throw new Error(`媒体切片下载结果不是二进制媒体：${contentType || "unknown"}`);
+      throw new Error(`Kết quả tải media slice không phải binary media: ${contentType || "unknown"}`);
     }
     return applyFetchedByteRange(response, buffer, byteRange);
   }, options?.signal);
@@ -1893,7 +2023,7 @@ function createMediaFetchHttpError(status) {
 }
 
 function describeMediaFetchError(label, error) {
-  const message = error?.message || String(error || "未知错误");
+  const message = error?.message || String(error || "Lỗi không xác định");
   if (message.startsWith(`${label}：`)) {
     return error;
   }
@@ -1947,7 +2077,7 @@ async function resolveInitialHlsPlaylist(message, fetchOptions, hlsUrlHelpers = 
       url: originalSourceUrl,
       text: await fetchText(originalSourceUrl, fetchOptions)
         .catch(originalError => {
-          throw new Error(`${originalError.message || originalError}（已回退到原始 HLS 播放列表，仍然失败；原错误：${error.message || error}）`);
+          throw new Error(`${originalError.message || originalError} (đã fallback về playlist HLS gốc, vẫn thất bại; lỗi gốc: ${error.message || error})`);
         })
     };
   }
@@ -2001,7 +2131,7 @@ function throwIfOffscreenJobAborted(signal) {
   if (!signal?.aborted) {
     return;
   }
-  throw signal.reason instanceof Error ? signal.reason : new Error("任务已停止。");
+  throw signal.reason instanceof Error ? signal.reason : new Error("Tác vụ đã dừng.");
 }
 
 function abortableOffscreenDelay(ms, signal = null) {
@@ -2016,7 +2146,7 @@ function abortableOffscreenDelay(ms, signal = null) {
     }, ms);
     const onAbort = () => {
       clearTimeout(timer);
-      reject(signal.reason instanceof Error ? signal.reason : new Error("任务已停止。"));
+      reject(signal.reason instanceof Error ? signal.reason : new Error("Tác vụ đã dừng."));
     };
     signal.addEventListener("abort", onAbort, { once: true });
   });
@@ -2048,12 +2178,12 @@ function applyFetchedByteRange(response, buffer, byteRange = null) {
       contentRange.offset !== range.offset ||
       contentRange.endExclusive !== range.endExclusive
     )) {
-      throw new Error("媒体切片服务器返回的 Content-Range 与 HLS 字节范围不一致。");
+      throw new Error("Content-Range từ server không khớp byte range HLS.");
     }
     if (buffer.byteLength === range.length) {
       return buffer;
     }
-    throw new Error("媒体切片服务器未按 Range 返回所需字节范围。");
+    throw new Error("Server không trả đúng byte range được yêu cầu theo Range.");
   }
   if (response.status === 200) {
     if (range.offset === 0 && buffer.byteLength === range.length) {
@@ -2063,7 +2193,7 @@ function applyFetchedByteRange(response, buffer, byteRange = null) {
       return buffer.slice(range.offset, range.endExclusive);
     }
   }
-  throw new Error("媒体切片服务器未按 Range 返回所需字节范围。");
+  throw new Error("Server không trả đúng byte range được yêu cầu theo Range.");
 }
 
 function parseContentRangeHeader(value) {
@@ -2352,7 +2482,7 @@ function parseHlsMediaPlaylist(text, baseUrl) {
         continue;
       }
       if (method !== "AES-128" || !attrs.URI) {
-        unsupportedEncryption = method || "未知";
+        unsupportedEncryption = method || "không xác định";
         currentKey = null;
         continue;
       }
@@ -2491,7 +2621,7 @@ async function updateMediaHeaderRuleDomains(message, urls) {
     urls: cleanUrls
   });
   if (response?.ok === false) {
-    throw new Error(response.error || "HLS 子资源请求头规则更新失败。");
+    throw new Error(response.error || "Cập nhật rule header sub-resource HLS thất bại.");
   }
   if (response?.updated === false && !Array.isArray(response?.domains)) {
     return;
@@ -2505,7 +2635,7 @@ async function updateMediaHeaderRuleDomains(message, urls) {
       .filter(Boolean));
     const missingDomains = requiredDomains.filter(domain => !coveredDomains.has(domain));
     if (missingDomains.length) {
-      throw new Error(`HLS 子资源请求头规则未覆盖域名：${missingDomains.join(", ")}`);
+      throw new Error(`Rule header sub-resource HLS chưa phủ domain: ${missingDomains.join(", ")}`);
     }
   }
 }
@@ -2889,7 +3019,7 @@ async function downloadHlsKeysForGroup(group, fetchOptions, groupIndex, keyNames
       key.uri,
       fetchOptions,
       null,
-      `HLS 密钥下载失败（第 ${groupIndex + 1} 组，第 ${keyIndex + 1} 个）`
+      `Tải key HLS thất bại (nhóm ${groupIndex + 1}, thứ ${keyIndex + 1})`
     );
     keyNames.set(key.id, keyName);
     return { name: keyName, mime: "application/octet-stream", buffer };
@@ -2909,7 +3039,7 @@ async function downloadHlsMapsForGroup(group, fetchOptions, groupIndex, mapNames
       map.url,
       fetchOptions,
       map.byteRange,
-      `HLS 初始化媒体切片下载失败（第 ${groupIndex + 1} 组，第 ${mapIndex + 1} 个）`
+      `Tải init media slice HLS thất bại (nhóm ${groupIndex + 1}, thứ ${mapIndex + 1})`
     );
     mapNames.set(map.id, mapName);
     return { name: mapName, mime: "video/mp4", buffer };
@@ -2950,13 +3080,13 @@ async function downloadHlsSegmentsForGroup(group, fetchOptions, groupIndex, onPr
       nextIndex += 1;
       const segment = segments[itemIndex];
       if (segment.gap) {
-        throw new Error(`第 ${Number(segment.originalIndex || 0) + 1} 个 HLS 媒体切片被标记为 GAP，无法保证音频连续。`);
+        throw new Error(`Media slice HLS thứ ${Number(segment.originalIndex || 0) + 1} bị đánh dấu GAP, không đảm bảo audio liền mạch.`);
       }
       const segmentBuffer = await fetchBinary(
         segment.url,
         fetchOptions,
         segment.byteRange,
-        `HLS 媒体切片下载失败（第 ${groupIndex + 1} 组，第 ${itemIndex + 1}/${segments.length} 个）`
+        `Tải media slice HLS thất bại (nhóm ${groupIndex + 1}, thứ ${itemIndex + 1}/${segments.length})`
       );
       const segmentExtension = guessHlsSegmentExtension(segment.url);
       const segmentName = `seg-${groupIndex}-${String(itemIndex).padStart(5, "0")}.${segmentExtension}`;
@@ -3085,7 +3215,7 @@ function buildLocalHlsPlaylist(segments, initName, keyNames = new Map(), mapName
       if (map) {
         const mapName = mapNames.get(mapId);
         if (!mapName) {
-          throw new Error("HLS 初始化媒体切片缺少本地缓存文件，无法重建播放列表。");
+          throw new Error("Init media slice HLS thiếu file cache cục bộ, không dựng lại playlist được.");
         }
         lines.push(`#EXT-X-MAP:URI="${mapName}"`);
       }
@@ -3220,7 +3350,7 @@ async function ensureWebFfmpegFrame(rawUrl) {
     return webFfmpegReady;
   }
   if (webFfmpegFrame) {
-    resetWebFfmpegFrame(new Error("Web FFmpeg 页面正在重新初始化。"));
+    resetWebFfmpegFrame(new Error("Trang Web FFmpeg đang khởi tạo lại."));
   }
   const iframe = document.createElement("iframe");
   iframe.hidden = true;
@@ -3230,7 +3360,7 @@ async function ensureWebFfmpegFrame(rawUrl) {
   const readyPromise = new Promise((resolve, reject) => {
     let settled = false;
     const timeout = setTimeout(() => {
-      const error = new Error("Web FFmpeg 页面加载超时。");
+      const error = new Error("Tải trang Web FFmpeg quá hạn.");
       if (webFfmpegFrame === frame) {
         resetWebFfmpegFrame(error);
       } else if (!settled) {
@@ -3253,7 +3383,7 @@ async function ensureWebFfmpegFrame(rawUrl) {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
-        reject(error instanceof Error ? error : new Error("Web FFmpeg 页面初始化已取消。"));
+        reject(error instanceof Error ? error : new Error("Khởi tạo trang Web FFmpeg đã bị huỷ."));
       }
     };
     webFfmpegFrame = frame;
@@ -3289,7 +3419,7 @@ function ensureWebFfmpegFrameForJob(rawUrl, signal = null) {
       const reason = signal.reason;
       const error = reason instanceof Error
         ? reason
-        : new Error(String(reason?.message || reason || "任务已停止。"));
+        : new Error(String(reason?.message || reason || "Tác vụ đã dừng."));
       if (reason?.name) error.name = String(reason.name);
       finish(reject, error);
     };
@@ -3308,7 +3438,7 @@ function reloadWebFfmpegFrame(rawUrl, signal = null) {
 
 async function reloadWebFfmpegFrameNow(rawUrl, signal = null) {
   throwIfOffscreenJobAborted(signal);
-  resetWebFfmpegFrame(new Error("Web FFmpeg 页面正在重新加载。"));
+  resetWebFfmpegFrame(new Error("Trang Web FFmpeg đang tải lại."));
   await ensureWebFfmpegFrameForJob(rawUrl, signal);
   throwIfOffscreenJobAborted(signal);
   warmWebFfmpegFrame();
@@ -3338,7 +3468,7 @@ function requestWebFfmpeg(payload, transfer = [], onProgress = null, options = {
 function requestWebFfmpegNow(payload, transfer = [], onProgress = null, options = {}) {
   return new Promise((resolve, reject) => {
     if (!webFfmpegFrame?.iframe?.contentWindow) {
-      reject(new Error("Web FFmpeg 页面尚未就绪。"));
+      reject(new Error("Trang Web FFmpeg chưa sẵn sàng."));
       return;
     }
     let idleTimeout = null;
@@ -3350,7 +3480,7 @@ function requestWebFfmpegNow(payload, transfer = [], onProgress = null, options 
       options.signal?.removeEventListener?.("abort", onAbort);
       const error = options.signal?.reason instanceof Error
         ? options.signal.reason
-        : Object.assign(new Error("任务已停止。"), { name: "AbortError" });
+        : Object.assign(new Error("Tác vụ đã dừng."), { name: "AbortError" });
       resetWebFfmpegFrame(error);
       reject(error);
     };
@@ -3379,11 +3509,11 @@ function requestWebFfmpegNow(payload, transfer = [], onProgress = null, options 
         clearTimeout(idleTimeout);
       }
       idleTimeout = setTimeout(() => {
-        failWithTimeout(new Error(`Web FFmpeg 处理超时：超过 ${formatTimeoutSeconds(WEB_FFMPEG_IDLE_TIMEOUT_MS)} 没有进展。`));
+        failWithTimeout(new Error(`Web FFmpeg xử lý quá hạn: hơn ${formatTimeoutSeconds(WEB_FFMPEG_IDLE_TIMEOUT_MS)} không có tiến triển.`));
       }, WEB_FFMPEG_IDLE_TIMEOUT_MS);
     };
     absoluteTimeout = setTimeout(() => {
-      failWithTimeout(new Error(`Web FFmpeg 处理超时：单次任务超过 ${formatTimeoutSeconds(WEB_FFMPEG_ABSOLUTE_TIMEOUT_MS)}。`));
+      failWithTimeout(new Error(`Web FFmpeg xử lý quá hạn: một lần chạy vượt ${formatTimeoutSeconds(WEB_FFMPEG_ABSOLUTE_TIMEOUT_MS)}.`));
     }, WEB_FFMPEG_ABSOLUTE_TIMEOUT_MS);
     refreshIdleTimeout();
     webFfmpegPending.set(payload.id, {
@@ -3419,7 +3549,7 @@ function requestWebFfmpegNow(payload, transfer = [], onProgress = null, options 
   });
 }
 
-function resetWebFfmpegFrame(error = new Error("Web FFmpeg 页面已重置。")) {
+function resetWebFfmpegFrame(error = new Error("Trang Web FFmpeg đã được reset.")) {
   const frame = webFfmpegFrame;
   const pendingRequests = [...webFfmpegPending.values()];
   webFfmpegPending.clear();
@@ -3435,9 +3565,9 @@ function resetWebFfmpegFrame(error = new Error("Web FFmpeg 页面已重置。"))
 function formatTimeoutSeconds(ms) {
   const seconds = Math.max(1, Math.round(Number(ms || 0) / 1000));
   if (seconds >= 60) {
-    return `${Math.round(seconds / 60)} 分钟`;
+    return `${Math.round(seconds / 60)} phút`;
   }
-  return `${seconds} 秒`;
+  return `${seconds} giây`;
 }
 
 function warmWebFfmpegFrame() {
@@ -3483,11 +3613,11 @@ function normalizeWebFfmpegUrl(value) {
   try {
     url = new URL(String(value || ""));
   } catch {
-    throw new Error("Web FFmpeg 地址无效。");
+    throw new Error("Địa chỉ Web FFmpeg không hợp lệ.");
   }
   const extensionOrigin = new URL(chrome.runtime.getURL("")).origin;
   if (url.protocol !== "chrome-extension:" || url.origin !== extensionOrigin) {
-    throw new Error("Web FFmpeg 必须使用扩展内置页面。");
+    throw new Error("Web FFmpeg phải dùng trang tích hợp sẵn của extension.");
   }
   url.searchParams.set("fgv", WEB_FFMPEG_CACHE_VERSION);
   return url.href;

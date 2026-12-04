@@ -5,7 +5,7 @@
     const value = stripBom(String(text || "")).trim();
     const filename = String(options.filename || "").toLowerCase();
     if (!value) {
-      throw new Error("字幕文件为空。");
+      throw new Error("Tệp phụ đề trống.");
     }
 
     if (filename.endsWith(".json") || looksLikeJson(value)) {
@@ -33,7 +33,7 @@
       }
     }
 
-    throw new Error("无法识别字幕文件格式；支持 JSON、SRT、VTT、ASS/SSA。");
+    throw new Error("Không nhận dạng được định dạng tệp phụ đề; hỗ trợ JSON, SRT, VTT, ASS/SSA.");
   }
 
   function parseJsonSubtitle(text) {
@@ -41,7 +41,7 @@
     try {
       payload = JSON.parse(text);
     } catch (error) {
-      throw new Error(`JSON 字幕文件无法解析：${error.message}`);
+      throw new Error(`Không phân tích được tệp phụ đề JSON: ${error.message}`);
     }
     const transcript = normalizeTranscript(payload?.transcript || payload);
     return {
@@ -60,7 +60,7 @@
     const source = Array.isArray(transcript?.source) ? transcript.source : [];
     const translated = Array.isArray(transcript?.translated) ? transcript.translated : [];
     if (!source.length && !translated.length) {
-      throw new Error("导入文件缺少可用字幕数组。");
+      throw new Error("Tệp nhập thiếu mảng phụ đề khả dụng.");
     }
     return {
       source: source.map(normalizeSegment).filter(Boolean),
@@ -89,7 +89,7 @@
   function fromSegments(format, segments) {
     const normalized = segments.map(normalizeSegment).filter(Boolean);
     if (!normalized.length) {
-      throw new Error("导入文件没有可用字幕。");
+      throw new Error("Tệp nhập không có phụ đề khả dụng.");
     }
     return {
       format,

@@ -90,6 +90,7 @@ import vm from "node:vm";
     "completed",
     "completed_with_warnings",
     "cue-delete",
+    "collapsed",
     "cue-edit-button",
     "cue-text-edit",
     "cue-time-edit",
@@ -320,7 +321,7 @@ const scopedStatusMessagesState = await vm.runInContext(`
       taskHidden: elements.taskMessage.hidden
     };
 
-    elements.message.textContent = "设置已保存。新任务会使用当前配置。";
+    elements.message.textContent = "Đã lưu cài đặt. Tác vụ mới sẽ dùng cấu hình này.";
     elements.taskMessage.textContent = "";
     elements.taskMessage.hidden = true;
     candidates = [];
@@ -350,15 +351,15 @@ const scopedStatusMessagesState = await vm.runInContext(`
 
 assert.deepEqual(JSON.parse(JSON.stringify(scopedStatusMessagesState)), {
   afterSettings: {
-    settingsMessage: "设置已保存。新任务会使用当前配置。",
+    settingsMessage: "Đã lưu cài đặt. Tác vụ mới sẽ dùng cấu hình này.",
     taskMessage: "",
     taskHidden: true
   },
   afterTask: {
-    settingsMessage: "设置已保存。新任务会使用当前配置。",
+    settingsMessage: "Đã lưu cài đặt. Tác vụ mới sẽ dùng cấu hình này.",
     taskMessage: "",
     taskHidden: true,
-    summary: "还没有发现可抽取的媒体源。"
+    summary: "Không tìm thấy nguồn media khả dụng."
   }
 });
 
@@ -414,9 +415,9 @@ const result = await vm.runInContext(`
   })()
 `, context);
 
-assert.equal(result.message, "已清除当前页面字幕缓存（1 条）。");
+assert.equal(result.message, "Đã xóa 1 mục cache phụ đề.");
 assert.equal(result.detached, true);
-assert.equal(result.listText, "已清除当前页面字幕缓存。");
+assert.equal(result.listText, "Đã xóa cache phụ đề của trang này.");
 assert.equal(result.cuesLength, 0);
 assert.equal(result.renderedSubtitleJobId, "");
 assert.equal(result.currentTranscriptIsNull, true);
@@ -480,8 +481,8 @@ const clearCacheDetachesEvenWhenSuppressFailsState = await vm.runInContext(`
 assert.equal(clearCacheDetachesEvenWhenSuppressFailsState.detached, true);
 assert.equal(clearCacheDetachesEvenWhenSuppressFailsState.cuesLength, 0);
 assert.equal(clearCacheDetachesEvenWhenSuppressFailsState.currentTranscriptIsNull, true);
-assert.match(clearCacheDetachesEvenWhenSuppressFailsState.message, /已清除当前页面字幕缓存/);
-assert.match(clearCacheDetachesEvenWhenSuppressFailsState.message, /页面状态同步失败/);
+assert.match(clearCacheDetachesEvenWhenSuppressFailsState.message, /Đã xóa .* cache phụ đề/);
+assert.match(clearCacheDetachesEvenWhenSuppressFailsState.message, /đồng bộ trạng thái trang thất bại/);
 
 const clearMissingDisplayedCacheState = await vm.runInContext(`
   (async () => {
@@ -538,9 +539,9 @@ const clearMissingDisplayedCacheState = await vm.runInContext(`
 `, context);
 
 assert.equal(clearMissingDisplayedCacheState.detached, true);
-assert.match(clearMissingDisplayedCacheState.message, /没有已保存的字幕缓存/);
-assert.match(clearMissingDisplayedCacheState.message, /已清除当前显示/);
-assert.equal(clearMissingDisplayedCacheState.listText, "已清除当前页面字幕缓存。");
+assert.match(clearMissingDisplayedCacheState.message, /Không có cache đã lưu/);
+assert.match(clearMissingDisplayedCacheState.message, /đã xóa phụ đề đang hiển thị/);
+assert.equal(clearMissingDisplayedCacheState.listText, "Đã xóa cache phụ đề của trang này.");
 assert.equal(clearMissingDisplayedCacheState.cuesLength, 0);
 assert.equal(clearMissingDisplayedCacheState.renderedSubtitleJobId, "");
 assert.equal(clearMissingDisplayedCacheState.currentTranscriptIsNull, true);
@@ -597,8 +598,8 @@ const clearMissingNonCacheDisplayState = await vm.runInContext(`
 `, context);
 
 assert.equal(clearMissingNonCacheDisplayState.detached, true);
-assert.equal(clearMissingNonCacheDisplayState.message, "当前页面没有已保存的字幕缓存，已清除当前显示的缓存字幕。");
-assert.equal(clearMissingNonCacheDisplayState.listText, "已清除当前页面字幕缓存。");
+assert.equal(clearMissingNonCacheDisplayState.message, "Không có cache đã lưu; đã xóa phụ đề đang hiển thị.");
+assert.equal(clearMissingNonCacheDisplayState.listText, "Đã xóa cache phụ đề của trang này.");
 assert.equal(clearMissingNonCacheDisplayState.cuesLength, 0);
 assert.equal(clearMissingNonCacheDisplayState.renderedSubtitleJobId, "");
 assert.equal(clearMissingNonCacheDisplayState.currentTranscriptIsNull, true);
@@ -666,8 +667,8 @@ const clearCompletedNonCacheDisplayState = await vm.runInContext(`
 assert.deepEqual(JSON.parse(JSON.stringify(clearCompletedNonCacheDisplayState.sentTypes)), ["FUGUANG_CLEAR_PRELOAD_SUBTITLE_STATE"]);
 assert.deepEqual(JSON.parse(JSON.stringify(clearCompletedNonCacheDisplayState.sentJobIds)), ["completed-job"]);
 assert.equal(clearCompletedNonCacheDisplayState.detached, true);
-assert.match(clearCompletedNonCacheDisplayState.message, /已清除当前显示/);
-assert.equal(clearCompletedNonCacheDisplayState.listText, "已清除当前页面字幕缓存。");
+assert.match(clearCompletedNonCacheDisplayState.message, /đã xóa phụ đề đang hiển thị/);
+assert.equal(clearCompletedNonCacheDisplayState.listText, "Đã xóa cache phụ đề của trang này.");
 assert.equal(clearCompletedNonCacheDisplayState.cuesLength, 0);
 assert.equal(clearCompletedNonCacheDisplayState.renderedSubtitleJobId, "");
 assert.equal(clearCompletedNonCacheDisplayState.currentTranscriptIsNull, true);
@@ -692,9 +693,9 @@ const audioButtonState = await vm.runInContext(`
 `, context);
 
 assert.equal(audioButtonState.disabled, false);
-assert.equal(audioButtonState.text, "清音频缓存");
-assert.match(audioButtonState.title, /浏览器音频缓存/);
-assert.match(audioButtonState.title, /字幕缓存不受影响/);
+assert.equal(audioButtonState.text, "Xóa cache âm thanh");
+assert.match(audioButtonState.title, /cache âm thanh/);
+assert.match(audioButtonState.title, /cache phụ đề được giữ nguyên/);
 assert.doesNotMatch(audioButtonState.title, /本机音频切片/);
 
 const elapsedTextState = await vm.runInContext(`
@@ -733,21 +734,21 @@ const completedJobDisplayState = await vm.runInContext(`
 `, context);
 
 assert.deepEqual(JSON.parse(JSON.stringify(completedJobDisplayState)), {
-  completedTopStatus: "字幕已完成",
-  warningTopStatus: "完成，有警告",
-  failedTopStatus: "任务失败",
-  cancelledTopStatus: "任务已停止",
-  runningTopStatus: "处理中",
-  idleTopStatus: "待机",
-  warningJobTitle: "完成，有警告",
-  retryTranslationJobTitle: "正在重新翻译字幕，不会重新识别音频...",
-  retryTranslationStage: "重翻译",
-  translationStage: "翻译",
-  unknownStage: "处理中",
-  unknownChunkStage: "待识别",
-  completedStep: "完成",
-  completedPhaseStep: "完成",
-  doneStep: "完成",
+  completedTopStatus: "Phụ đề đã xong",
+  warningTopStatus: "Hoàn tất (có cảnh báo)",
+  failedTopStatus: "Tác vụ thất bại",
+  cancelledTopStatus: "Đã dừng",
+  runningTopStatus: "Đang xử lý",
+  idleTopStatus: "Chờ",
+  warningJobTitle: "Hoàn tất (có cảnh báo)",
+  retryTranslationJobTitle: "Đang dịch lại phụ đề mà không chạy lại ASR...",
+  retryTranslationStage: "Dịch lại",
+  translationStage: "Đang dịch",
+  unknownStage: "Đang xử lý",
+  unknownChunkStage: "Chờ ASR",
+  completedStep: "Xong",
+  completedPhaseStep: "Xong",
+  doneStep: "Xong",
   runningStep: "正在用 Web FFmpeg 提取音频"
 });
 
@@ -791,7 +792,7 @@ const subtitleFocusButtonState = await vm.runInContext(`
 assert.deepEqual(JSON.parse(JSON.stringify(subtitleFocusButtonState)), {
   cacheSubtitleState: {
     hidden: false,
-    text: "展开任务",
+    text: "Hiện tác vụ",
     focus: true
   },
   emptyState: {
@@ -810,10 +811,10 @@ const sourcePreviewTaskFocusState = await vm.runInContext(`
     taskDetailsManuallyCollapsed = false;
     subtitleDisplayMode = "translated";
     currentTranscript = {
-      source: [{ start: 1, end: 2, text: "原文", chunkIndex: 0, segmentIndex: 0 }],
+      source: [{ start: 1, end: 2, text: "Bản gốc", chunkIndex: 0, segmentIndex: 0 }],
       translated: []
     };
-    subtitleCues = [{ start: 1, end: 2, text: "原文", sourceText: "原文", sourceOnly: true }];
+    subtitleCues = [{ start: 1, end: 2, text: "Bản gốc", sourceText: "Bản gốc", sourceOnly: true }];
     elements.taskPanel.classList.remove("subtitles-focus");
     updateTaskPanelFocus({
       status: "completed",
@@ -838,12 +839,12 @@ const sourcePreviewTaskFocusState = await vm.runInContext(`
 assert.deepEqual(JSON.parse(JSON.stringify(sourcePreviewTaskFocusState)), {
   initial: {
     hidden: false,
-    text: "收起任务",
+    text: "Thu gọn",
     focus: false
   },
   collapsed: {
     hidden: false,
-    text: "展开任务",
+    text: "Hiện tác vụ",
     focus: true
   }
 });
@@ -931,7 +932,7 @@ const refreshCompletedJobStatusState = await vm.runInContext(`
       await refreshStatus();
       const metrics = elements.jobStatus.children.find(child => child.className === "metrics");
       const currentStep = metrics.children
-        .find(child => child.children[0].textContent === "当前步骤")
+        .find(child => child.children[0].textContent === "Bước hiện tại")
         .children[1].textContent;
       return {
         topStatus: elements.status.textContent,
@@ -946,8 +947,8 @@ const refreshCompletedJobStatusState = await vm.runInContext(`
 `, context);
 
 assert.deepEqual(JSON.parse(JSON.stringify(refreshCompletedJobStatusState)), {
-  topStatus: "字幕已完成",
-  currentStep: "完成"
+  topStatus: "Phụ đề đã xong",
+  currentStep: "Xong"
 });
 
 const renderCompletedJobStatusState = await vm.runInContext(`
@@ -980,7 +981,7 @@ const renderCompletedJobStatusState = await vm.runInContext(`
 `, context);
 
 assert.deepEqual(JSON.parse(JSON.stringify(renderCompletedJobStatusState)), {
-  topStatus: "字幕已完成",
+  topStatus: "Phụ đề đã xong",
   startDisabled: false,
   stopDisabled: true
 });
@@ -1013,17 +1014,17 @@ const funAsrJobStatusMetricsState = await vm.runInContext(`
     const values = Object.fromEntries(metrics.children.map(item => [item.children[0].textContent, item.children[1].textContent]));
     const progressRows = elements.jobStatus.children.filter(child => child.className === "progress-row");
     return {
-      chunkLabel: Object.keys(values).find(label => label.includes("长文件")),
-      chunkValue: values["长文件分段"],
+      chunkLabel: Object.keys(values).find(label => label.includes("Đoạn file dài")),
+      chunkValue: values["Đoạn file dài"],
       asrTranslationText: progressRows[1].children[0].children[1].textContent
     };
   })()
 `, context);
 
 assert.deepEqual(JSON.parse(JSON.stringify(funAsrJobStatusMetricsState)), {
-  chunkLabel: "长文件分段",
-  chunkValue: "最长 2 小时",
-  asrTranslationText: "等待长文件音频"
+  chunkLabel: "Đoạn file dài",
+  chunkValue: "Tối đa 2 giờ",
+  asrTranslationText: "Đang chờ âm thanh file dài"
 });
 
 const exportSubtitleState = await vm.runInContext(`
@@ -1081,8 +1082,8 @@ assert.deepEqual(JSON.parse(JSON.stringify(exportSubtitleState)), {
       ""
     ].join("\n")
   }],
-  exportedMessage: "SRT 字幕已导出。",
-  emptyMessage: "还没有可导出的字幕。"
+  exportedMessage: "Đã xuất file SRT.",
+  emptyMessage: "Chưa có phụ đề để xuất."
 });
 
 const retryStageButtonState = await vm.runInContext(`
@@ -1115,7 +1116,7 @@ const retryStageButtonState = await vm.runInContext(`
       reusableSourceChunks: 2,
       translation: {
         chunksFailed: 1,
-        chunkStatuses: [{ index: 0, stage: "failed", sourceCount: 2, translatedCount: 0, error: "翻译失败" }]
+        chunkStatuses: [{ index: 0, stage: "failed", sourceCount: 2, translatedCount: 0, error: "Dịch thất bại" }]
       }
     });
     const translationResume = {
@@ -1136,21 +1137,21 @@ const retryStageButtonState = await vm.runInContext(`
 assert.deepEqual(JSON.parse(JSON.stringify(retryStageButtonState)), {
   audioResume: {
     retryDisabled: false,
-    retryText: "继续",
-    retryTitle: "从当前卡住的位置继续，不改变抽取、ASR、翻译的边界。",
+    retryText: "Tiếp tục",
+    retryTitle: "Tiếp tục từ bước đang dừng mà không đổi phần tách âm thanh, ASR hay dịch.",
     rerunAsrDisabled: false,
-    rerunAsrText: "重新 ASR",
-    rerunAsrTitle: "复用已抽取音频重新识别；新结果成功保存前会继续显示现有字幕。",
+    rerunAsrText: "Chạy lại ASR",
+    rerunAsrTitle: "Chạy lại ASR từ âm thanh đã tách; phụ đề cũ giữ nguyên tới khi có kết quả mới.",
     translationDisabled: true
   },
   translationResume: {
     retryDisabled: false,
-    retryText: "继续",
-    retryTitle: "从当前卡住的位置继续，不改变抽取、ASR、翻译的边界。",
+    retryText: "Tiếp tục",
+    retryTitle: "Tiếp tục từ bước đang dừng mà không đổi phần tách âm thanh, ASR hay dịch.",
     rerunAsrDisabled: false,
-    rerunAsrText: "重新 ASR",
-    rerunAsrTitle: "复用已抽取音频重新识别；新结果成功保存前会继续显示现有字幕。",
-    translationTitle: "只重新翻译已有原文。",
+    rerunAsrText: "Chạy lại ASR",
+    rerunAsrTitle: "Chạy lại ASR từ âm thanh đã tách; phụ đề cũ giữ nguyên tới khi có kết quả mới.",
+    translationTitle: "Chỉ dịch lại phần lời gốc hiện có.",
     translationDisabled: false
   }
 });
@@ -1178,7 +1179,7 @@ const clearSubtitleButtonState = await vm.runInContext(`
     const waitingOnly = elements.clearSubtitleCache.disabled;
 
     renderedSubtitleJobId = "browser-has-subtitle";
-    subtitleCues = [{ start: 1, end: 2, text: "译文" }];
+    subtitleCues = [{ start: 1, end: 2, text: "Bản dịch" }];
     updateActionButtons({
       id: "browser-has-subtitle",
       status: "completed",
@@ -1215,7 +1216,7 @@ assert.deepEqual(JSON.parse(JSON.stringify(clearSubtitleButtonState)), {
 
 const subtitleEditButtonRunningState = await vm.runInContext(`
   (() => {
-    subtitleCues = [{ start: 1, end: 2, text: "译文" }];
+    subtitleCues = [{ start: 1, end: 2, text: "Bản dịch" }];
     updateActionButtons({
       id: "browser-running-edit",
       status: "running",
@@ -1254,7 +1255,7 @@ const continueTaskButtonRouteState = await vm.runInContext(`
       translation: {
         chunksFailed: 1,
         chunkStatuses: [
-          { index: 0, stage: "failed", sourceCount: 12, translatedCount: 0, error: "翻译失败" }
+          { index: 0, stage: "failed", sourceCount: 12, translatedCount: 0, error: "Dịch thất bại" }
         ]
       }
     };
@@ -1361,7 +1362,7 @@ const retranslateButtonTargetLanguageState = await vm.runInContext(`
       translation: {
         chunksFailed: 1,
         chunkStatuses: [
-          { index: 0, stage: "failed", sourceCount: 8, translatedCount: 0, error: "翻译失败" }
+          { index: 0, stage: "failed", sourceCount: 8, translatedCount: 0, error: "Dịch thất bại" }
         ]
       }
     };
@@ -1496,8 +1497,8 @@ const retryChunkTranslationOnlyTitleState = await vm.runInContext(`
 `, context);
 
 assert.deepEqual(JSON.parse(JSON.stringify(retryChunkTranslationOnlyTitleState)), {
-  text: "重翻译",
-  title: "只重跑这个翻译分段。",
+  text: "Dịch lại",
+  title: "Chỉ dịch lại đoạn này.",
   disabled: false
 });
 
@@ -1682,7 +1683,7 @@ assert.deepEqual(JSON.parse(JSON.stringify(asrProfileTemplateState.names)), [
   "Groq Whisper",
   "xAI Grok",
   "Fun-ASR",
-  "自定义档案"
+  "Cấu hình tùy chỉnh"
 ]);
 assert.equal(asrProfileTemplateState.groqBeforeSave.formatHidden, true);
 assert.equal(asrProfileTemplateState.groqBeforeSave.formatDisabled, true);
@@ -1715,16 +1716,16 @@ assert.equal(asrProfileTemplateState.customOpenAi.formatValue, "openai");
 assert.equal(asrProfileTemplateState.customOpenAi.funAsrOptionHidden, true);
 assert.equal(asrProfileTemplateState.customOpenAi.funAsrOptionDisabled, true);
 assert.equal(asrProfileTemplateState.customOpenAi.deleteDisabled, false);
-assert.equal(asrProfileTemplateState.customOpenAi.name, "自定义档案");
+assert.equal(asrProfileTemplateState.customOpenAi.name, "Cấu hình tùy chỉnh");
 assert.equal(asrProfileTemplateState.customOpenAi.apiKeyLinkHidden, true);
 assert.equal(asrProfileTemplateState.customOpenAi.apiKeyLinkHref, "");
 assert.equal(asrProfileTemplateState.customFunAsr.formatHidden, true);
 assert.equal(asrProfileTemplateState.customFunAsr.formatDisabled, false);
 assert.equal(asrProfileTemplateState.customFunAsr.formatValue, "openai");
-assert.equal(asrProfileTemplateState.customFunAsr.name, "自定义档案");
+assert.equal(asrProfileTemplateState.customFunAsr.name, "Cấu hình tùy chỉnh");
 assert.equal(asrProfileTemplateState.customFunAsr.vadDisabled, false);
-assert.equal(asrProfileTemplateState.freshAsrName, "新档案");
-assert.equal(asrProfileTemplateState.freshLlmName, "新档案");
+assert.equal(asrProfileTemplateState.freshAsrName, "Cấu hình mới");
+assert.equal(asrProfileTemplateState.freshLlmName, "Cấu hình mới");
 
 const renameProfiles = vm.runInContext(`
   (async (asrName, llmName) => {
@@ -1854,7 +1855,7 @@ const settingsSaveFailureState = await vm.runInContext(`
   })()
 `, context);
 
-assert.match(settingsSaveFailureState, /设置没有保存成功/, "a failed settings write must be reported instead of claiming success");
+assert.match(settingsSaveFailureState, /Lưu cài đặt thất bại/, "a failed settings write must be reported instead of claiming success");
 
 const displaySettingsSaveFailureState = await vm.runInContext(`
   (async () => {
@@ -1872,7 +1873,7 @@ const displaySettingsSaveFailureState = await vm.runInContext(`
   })()
 `, context);
 
-assert.match(displaySettingsSaveFailureState, /模型配置已保存.*字幕显示设置没有保存成功/,
+assert.match(displaySettingsSaveFailureState, /Đã lưu cấu hình model.*lưu thất bại/,
   "when only the synced display settings fail, the message says the model settings were saved");
 
 const llmProfileTemplateState = await vm.runInContext(`
@@ -1936,11 +1937,11 @@ const llmProfileTemplateState = await vm.runInContext(`
 `, context);
 
 assert.deepEqual(JSON.parse(JSON.stringify(llmProfileTemplateState.siliconflowBeforeSave.names)), [
-  "硅基流动",
-  "阿里云百炼",
-  "火山引擎",
+  "SiliconFlow",
+  "Alibaba Cloud Bailian",
+  "Volcengine",
   "OpenRouter",
-  "自定义档案"
+  "Cấu hình tùy chỉnh"
 ]);
 assert.equal(llmProfileTemplateState.siliconflowBeforeSave.providerDisabled, true);
 assert.equal(llmProfileTemplateState.siliconflowBeforeSave.providerValue, "openai");
@@ -1953,7 +1954,7 @@ assert.deepEqual(JSON.parse(JSON.stringify(llmProfileTemplateState.siliconflowBe
 assert.equal(llmProfileTemplateState.siliconflowBeforeSave.apiKeyLinkHidden, false);
 assert.equal(llmProfileTemplateState.siliconflowBeforeSave.apiKeyLinkHref, "https://cloud.siliconflow.cn/i/My0p5Jgs");
 assert.equal(llmProfileTemplateState.siliconflowBeforeSave.apiKey, "sf-key");
-assert.equal(llmProfileTemplateState.siliconflowAfterSave.name, "硅基流动");
+assert.equal(llmProfileTemplateState.siliconflowAfterSave.name, "SiliconFlow");
 assert.equal(llmProfileTemplateState.siliconflowAfterSave.providerType, "openai");
 assert.equal(llmProfileTemplateState.siliconflowAfterSave.baseUrl, "https://changed-siliconflow.test/v1");
 assert.equal(llmProfileTemplateState.siliconflowAfterSave.model, "changed-model");
@@ -2081,10 +2082,10 @@ assert.deepEqual(JSON.parse(JSON.stringify(llmModelListFetchState.openrouter.opt
   "provider/model-a",
   "provider/model-b"
 ]);
-assert.match(llmModelListFetchState.openrouter.hint, /已获取 2 个模型/);
+assert.match(llmModelListFetchState.openrouter.hint, /Đã tải 2 model/);
 assert.deepEqual(JSON.parse(JSON.stringify(llmModelListFetchState.bailianWithoutKey.requests)), []);
 assert.equal(llmModelListFetchState.bailianWithoutKey.hidden, true);
-assert.match(llmModelListFetchState.bailianWithoutKey.hint, /需要先填写 API Key/);
+assert.match(llmModelListFetchState.bailianWithoutKey.hint, /Cần nhập API Key trước khi tải danh sách model/);
 assert.equal(llmModelListFetchState.bailianWithKey.requests.length, 1);
 assert.equal(llmModelListFetchState.bailianWithKey.requests[0].url, "https://dashscope.aliyuncs.com/compatible-mode/v1/models");
 assert.equal(llmModelListFetchState.bailianWithKey.requests[0].auth, "Bearer bailian-key");
@@ -2164,7 +2165,7 @@ const staleXaiLoadSettingsMigrationState = await vm.runInContext(`
       llmProfiles: [
         {
           id: "openai_custom",
-          name: "自定义档案",
+          name: "Cấu hình tùy chỉnh",
           providerType: "openai",
           baseUrl: "",
           model: "",
@@ -2281,6 +2282,7 @@ const localeSwitchState = await vm.runInContext(`
     renderedCandidateSignature = "";
     subtitleOverlayEnabled = true;
     subtitleDisplayMode = "translated";
+    currentLocale = "";
     setLocale("vi");
     updateActionButtons(null);
     const vietnamese = {
@@ -2311,9 +2313,11 @@ const localeSwitchState = await vm.runInContext(`
       llmKeyHint: elements.llmApiKeyHint.textContent,
       llmKeyPlaceholder: elements.llmApiKey.placeholder
     };
+    candidates = [];
+    renderedCandidateSignature = "";
     setLocale("zh");
     updateActionButtons(null);
-    const chinese = {
+    const fallback = {
       locale: currentLocale,
       vietnameseActive: elements.localeVietnamese.classList.contains("active"),
       englishActive: elements.localeEnglish.classList.contains("active"),
@@ -2326,11 +2330,13 @@ const localeSwitchState = await vm.runInContext(`
       llmKeyHint: elements.llmApiKeyHint.textContent,
       llmKeyPlaceholder: elements.llmApiKey.placeholder
     };
-    return { vietnamese, english, chinese };
+    return { vietnamese, english, fallback };
   })()
 `, context);
 
-assert.deepEqual(JSON.parse(JSON.stringify(localeSwitchState)), {
+const localeSwitchCore = JSON.parse(JSON.stringify(localeSwitchState));
+delete localeSwitchCore.fallback;
+assert.deepEqual(localeSwitchCore, {
   vietnamese: {
     locale: "vi",
     vietnameseActive: true,
@@ -2356,21 +2362,12 @@ assert.deepEqual(JSON.parse(JSON.stringify(localeSwitchState)), {
     asrKeyPlaceholder: "Stored in this browser only",
     llmKeyHint: "The API key stays in this browser.",
     llmKeyPlaceholder: "Stored in this browser only"
-  },
-  chinese: {
-    locale: "zh",
-    vietnameseActive: false,
-    englishActive: false,
-    startText: "开始抽取",
-    retryText: "继续",
-    overlayText: "浮层开",
-    candidateSummary: "正在读取当前页面媒体源。",
-    asrKeyHint: "API 密钥只保存在本机浏览器。",
-    asrKeyPlaceholder: "只保存在本机浏览器",
-    llmKeyHint: "API 密钥只保存在本机浏览器。",
-    llmKeyPlaceholder: "只保存在本机浏览器"
   }
 });
+
+const fallbackLocaleState = JSON.parse(JSON.stringify(localeSwitchState)).fallback;
+assert.equal(fallbackLocaleState.locale, "vi", "unsupported locales must fall back to the default locale");
+assert.equal(fallbackLocaleState.startText, "Tạo phụ đề", "fallback UI copy must use the default locale strings");
 
 const i18nParity = await vm.runInContext(`
   (() => {
@@ -2430,8 +2427,8 @@ assert.equal(syncedSubtitleSettingsState.fontSize, 36);
 assert.equal(syncedSubtitleSettingsState.opacity, 42);
 assert.equal(syncedSubtitleSettingsState.overlayEnabled, false);
 assert.equal(syncedSubtitleSettingsState.displayMode, "bilingual");
-assert.equal(syncedSubtitleSettingsState.overlayText, "浮层关");
-assert.equal(syncedSubtitleSettingsState.modeText, "双语");
+assert.equal(syncedSubtitleSettingsState.overlayText, "Phụ đề nổi: Tắt");
+assert.equal(syncedSubtitleSettingsState.modeText, "Song ngữ");
 
 const subtitleCacheVersionState = await vm.runInContext(`
   (async () => buildSubtitleCacheKey({
@@ -4077,9 +4074,9 @@ assert.match(legacySubtitleCacheMismatchState.cachedSubtitleLoadedKey, /^subtitl
 const funAsrProfileUiState = await vm.runInContext(`
   (() => {
     elements.asrVadFilter.children = [
-      { value: "auto", hidden: false, textContent: "自动" },
-      { value: "on", hidden: false, textContent: "强制开启（自建）" },
-      { value: "off", hidden: false, textContent: "关闭" }
+      { value: "auto", hidden: false, textContent: "Tự động" },
+      { value: "on", hidden: false, textContent: "Bắt buộc bật (self-hosted)" },
+      { value: "off", hidden: false, textContent: "Tắt" }
     ];
     asrProfiles = [
       {
@@ -4110,8 +4107,8 @@ assert.equal(funAsrProfileUiState.vadDisabled, false);
 assert.equal(funAsrProfileUiState.vadValue, "auto");
 assert.equal(funAsrProfileUiState.autoHidden, false);
 assert.equal(funAsrProfileUiState.forceHidden, false);
-assert.match(funAsrProfileUiState.offText, /关闭|Off/);
-assert.equal(funAsrProfileUiState.hint, "API 密钥只保存在本机浏览器。");
+assert.match(funAsrProfileUiState.offText, /Tắt|Off/);
+assert.equal(funAsrProfileUiState.hint, "API Key chỉ được lưu cục bộ trên trình duyệt này.");
 assert.equal(funAsrProfileUiState.longFileHintHidden, false);
 
 const xaiProfileUiState = await vm.runInContext(`
@@ -4163,7 +4160,7 @@ assert.equal(xaiProfileUiState.placeholder, "");
 assert.doesNotMatch(xaiProfileUiState.hint, /配置备注|profile note/);
 assert.equal(xaiProfileUiState.vadFilter, "auto");
 assert.equal(xaiProfileUiState.autoHidden, false);
-assert.match(xaiProfileUiState.offText, /关闭|Off/);
+assert.match(xaiProfileUiState.offText, /Tắt|Off/);
 assert.equal(xaiProfileUiState.longFileHintHidden, true);
 
 const syntheticHighlightState = await vm.runInContext(`
@@ -4613,7 +4610,7 @@ const sourceOnlyTranslatedExportState = await vm.runInContext(`
 
 assert.deepEqual(JSON.parse(JSON.stringify(sourceOnlyTranslatedExportState)), {
   downloads: 0,
-  message: "当前模式下还没有可导出的字幕。",
+  message: "Chưa có phụ đề ở chế độ này để xuất.",
   text: ""
 });
 
@@ -4694,16 +4691,16 @@ assert.deepEqual(JSON.parse(JSON.stringify(subtitleModeCycleState)), {
   first: "source",
   second: "bilingual",
   third: "translated",
-  buttonText: "译文",
+  buttonText: "Bản dịch",
   translatedPressed: null,
   sourcePressed: null,
   bilingualPressed: null,
   translatedActive: "true",
   sourceActive: "false",
   bilingualActive: "true",
-  translatedLabel: "译文",
-  sourceLabel: "原文",
-  bilingualLabel: "双语"
+  translatedLabel: "Bản dịch",
+  sourceLabel: "Bản gốc",
+  bilingualLabel: "Song ngữ"
 });
 
 const subtitleEditModeState = await vm.runInContext(`
@@ -4773,7 +4770,7 @@ const subtitleEditModeState = await vm.runInContext(`
 
 assert.equal(subtitleEditModeState.mode, "bilingual");
 assert.equal(subtitleEditModeState.editMode, true);
-assert.equal(subtitleEditModeState.buttonText, "退出");
+assert.equal(subtitleEditModeState.buttonText, "Xong");
 assert.equal(subtitleEditModeState.sourceEditButtons, 0);
 assert.equal(subtitleEditModeState.textEditButtons, 1);
 assert.equal(subtitleEditModeState.timeEditButtons, 1);
@@ -4917,7 +4914,7 @@ assert.equal(subtitleEditAutosaveState.textEditingIndexAfterInsideClick, 0);
 assert.equal(subtitleEditAutosaveState.textEditingIndexAfterOutsideClick, -1);
 assert.equal(subtitleEditAutosaveState.timeEditingIndexAfterInsideClick, 0);
 assert.equal(subtitleEditAutosaveState.timeEditingIndexAfterOutsideClick, -1);
-assert.equal(subtitleEditAutosaveState.textAreaAriaLabel, "编辑译文");
+assert.equal(subtitleEditAutosaveState.textAreaAriaLabel, "Sửa bản dịch");
 assert.equal(subtitleEditAutosaveState.cacheWritesAfterTextInput, 0);
 assert.equal(subtitleEditAutosaveState.attachWritesAfterTextInput, 0);
 assert.equal(subtitleEditAutosaveState.listScrollTopAfterDelete, 240);
@@ -5006,8 +5003,8 @@ const sourcePreviewNoticeText = await vm.runInContext(`
   })()
 `, context);
 
-assert.match(sourcePreviewNoticeText, /先显示原文/);
-assert.match(sourcePreviewNoticeText, /译文完成后自动更新/);
+assert.match(sourcePreviewNoticeText, /Hiển thị lời gốc trước/);
+assert.match(sourcePreviewNoticeText, /tự cập nhật khi dịch xong/);
 assert.doesNotMatch(sourcePreviewNoticeText, /拒绝|补位|ASR 原文|列表.*浮层.*导出/);
 
 const partialSourcePreviewNoticeText = await vm.runInContext(`
@@ -5033,8 +5030,8 @@ const partialSourcePreviewNoticeText = await vm.runInContext(`
   })()
 `, context);
 
-assert.match(partialSourcePreviewNoticeText, /部分译文已完成/);
-assert.match(partialSourcePreviewNoticeText, /剩余句子/);
+assert.match(partialSourcePreviewNoticeText, /Một phần đã dịch xong/);
+assert.match(partialSourcePreviewNoticeText, /các câu còn lại/);
 assert.doesNotMatch(partialSourcePreviewNoticeText, /拒绝|补位|ASR 原文|列表.*浮层.*导出/);
 
 const runningPartialTranslationNoticeState = await vm.runInContext(`
@@ -5082,9 +5079,9 @@ const runningPartialTranslationNoticeState = await vm.runInContext(`
 
 assert.deepEqual(JSON.parse(JSON.stringify(runningPartialTranslationNoticeState)), {
   hidden: false,
-  notice: "第 1/2 部分翻译已完成，字幕已可先行观看，剩余翻译仍在后台继续。",
+  notice: "Đã dịch xong phần 1/2. Bạn có thể xem trước trong lúc phần còn lại tiếp tục chạy nền.",
   focus: true,
-  toggleText: "展开任务"
+  toggleText: "Hiện tác vụ"
 });
 assert.doesNotMatch(runningPartialTranslationNoticeState.notice, /已加载本地缓存/);
 
@@ -5123,7 +5120,7 @@ const completedCacheNoticeText = await vm.runInContext(`
   })()
 `, context);
 
-assert.equal(completedCacheNoticeText, "已加载本地缓存：缓存标题");
+assert.equal(completedCacheNoticeText, "Đã tải từ cache: 缓存标题");
 
 const attachRefreshState = await vm.runInContext(`
   (async () => {
@@ -5250,7 +5247,7 @@ assert.deepEqual(JSON.parse(JSON.stringify(staleRetryResultIgnoredState.sent)), 
 ]);
 assert.equal(staleRetryResultIgnoredState.activeTabId, 2);
 assert.notEqual(staleRetryResultIgnoredState.currentJobId, "job-stale");
-assert.match(staleRetryResultIgnoredState.message, /标签页.*变化|忽略/);
+assert.match(staleRetryResultIgnoredState.message, /Tab hiện tại đã đổi|bỏ qua/);
 
 const cachedSubtitleOverlayRecoveryState = await vm.runInContext(`
   (async () => {
@@ -5910,7 +5907,7 @@ const startPreloadCancelsIfTabChangesState = await vm.runInContext(`
 `, context);
 
 assert.equal(startPreloadCancelsIfTabChangesState.messages.includes("FUGUANG_START_PRELOAD_AUTO"), false);
-assert.equal(startPreloadCancelsIfTabChangesState.message, "当前标签页已经变化，已取消提交。请确认媒体源后再开始。");
+assert.equal(startPreloadCancelsIfTabChangesState.message, "Tab hiện tại đã đổi nên yêu cầu đã bị hủy.");
 assert.equal(startPreloadCancelsIfTabChangesState.activeUrl, "https://example.test/watch/new");
 
 const localStartPreloadCancelsIfTabChangesDuringFilePickState = await vm.runInContext(`
@@ -5978,7 +5975,7 @@ const localStartPreloadCancelsIfTabChangesDuringFilePickState = await vm.runInCo
 `, context);
 
 assert.equal(localStartPreloadCancelsIfTabChangesDuringFilePickState.messages.includes("FUGUANG_START_PRELOAD_AUTO"), false);
-assert.equal(localStartPreloadCancelsIfTabChangesDuringFilePickState.message, "当前标签页已经变化，已取消提交。请确认媒体源后再开始。");
+assert.equal(localStartPreloadCancelsIfTabChangesDuringFilePickState.message, "Tab hiện tại đã đổi nên yêu cầu đã bị hủy.");
 assert.equal(localStartPreloadCancelsIfTabChangesDuringFilePickState.activeTabId, 2);
 
 const localStartPickerCancellationState = await vm.runInContext(`
@@ -6002,7 +5999,7 @@ const localStartPickerCancellationState = await vm.runInContext(`
     globalThis.FuguangLocalMediaFiles = {
       localMediaFileNameFromUrl: () => "Movie.mp4",
       pickLocalMediaFileForSource: async () => {
-        throw new Error("已取消选择本地媒体文件。");
+        throw new Error("Đã huỷ chọn file media cục bộ.");
       }
     };
     setMessage = text => {
@@ -6033,7 +6030,7 @@ const localStartPickerCancellationState = await vm.runInContext(`
 
 assert.deepEqual(JSON.parse(JSON.stringify(localStartPickerCancellationState)), {
   rejection: "",
-  message: "已取消选择本地媒体文件。",
+  message: "Đã huỷ chọn file media cục bộ.",
   startRequestInFlight: false
 });
 
@@ -6235,10 +6232,10 @@ const manualSubtitleEditSurvivesRefreshState = await vm.runInContext(`
       manualSubtitleOverride = null;
       subtitleCueSource = "transcript";
       subtitleCues = [
-        { start: 0, end: 1, time: "00:00:00.000 --> 00:00:01.000", text: "旧译文", sourceText: "原文", chunkIndex: 0, segmentIndex: 0 }
+        { start: 0, end: 1, time: "00:00:00.000 --> 00:00:01.000", text: "旧译文", sourceText: "Bản gốc", chunkIndex: 0, segmentIndex: 0 }
       ];
       currentTranscript = {
-        source: [{ start: 0, end: 1, text: "原文", chunkIndex: 0, segmentIndex: 0 }],
+        source: [{ start: 0, end: 1, text: "Bản gốc", chunkIndex: 0, segmentIndex: 0 }],
         translated: [{ start: 0, end: 1, text: "旧译文", chunkIndex: 0, segmentIndex: 0 }],
         chunkStatuses: []
       };
@@ -6305,10 +6302,10 @@ const manualSubtitleEditCancelsInFlightRenderState = await vm.runInContext(`
       manualSubtitleOverride = null;
       subtitleCueSource = "transcript";
       subtitleCues = [
-        { start: 0, end: 1, time: "00:00:00.000 --> 00:00:01.000", text: "旧译文", sourceText: "原文", chunkIndex: 0, segmentIndex: 0 }
+        { start: 0, end: 1, time: "00:00:00.000 --> 00:00:01.000", text: "旧译文", sourceText: "Bản gốc", chunkIndex: 0, segmentIndex: 0 }
       ];
       currentTranscript = {
-        source: [{ start: 0, end: 1, text: "原文", chunkIndex: 0, segmentIndex: 0 }],
+        source: [{ start: 0, end: 1, text: "Bản gốc", chunkIndex: 0, segmentIndex: 0 }],
         translated: [{ start: 0, end: 1, text: "旧译文", chunkIndex: 0, segmentIndex: 0 }],
         chunkStatuses: []
       };
@@ -6645,7 +6642,7 @@ assert.deepEqual(JSON.parse(JSON.stringify(overlayToggleRoundTripState.messages)
 assert.equal(overlayToggleRoundTripState.enabled, true);
 assert.equal(overlayToggleRoundTripState.attachedSubtitleTabId, 1);
 assert.match(overlayToggleRoundTripState.attachedSubtitleSignature, /^manual:/);
-assert.equal(overlayToggleRoundTripState.overlayText, "浮层开");
+assert.equal(overlayToggleRoundTripState.overlayText, "Phụ đề nổi: Bật");
 assert.equal(overlayToggleRoundTripState.ariaPressed, "true");
 
 const chunkMessageState = await vm.runInContext(`
@@ -7218,9 +7215,9 @@ assert.deepEqual(JSON.parse(JSON.stringify(editedSubtitlesSurviveReopenState)), 
     for (const syncFails of [false, true]) {
       const state = await save(localFails, syncFails);
       assert.deepEqual(Array.from(state.writes), localFails ? ["local"] : ["local", "sync"]);
-      if (localFails) assert.match(state.message, /设置没有保存成功/);
-      else if (syncFails) assert.match(state.message, /模型配置已保存.*字幕显示设置没有保存成功/);
-      else assert.doesNotMatch(state.message, /没有保存成功/);
+      if (localFails) assert.match(state.message, /Lưu cài đặt thất bại/);
+      else if (syncFails) assert.match(state.message, /Đã lưu cấu hình model.*lưu thất bại/);
+      else assert.doesNotMatch(state.message, /thất bại/);
     }
   }
 }

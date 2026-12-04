@@ -441,7 +441,7 @@ function makeMp3Bytes(seed = 0) {
         logs: []
       }
     ),
-    /没有可解码音频帧/
+    /Output FFmpeg không có audio frame giải mã được/
   );
 }
 

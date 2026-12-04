@@ -42,7 +42,7 @@ export const FuguangBrowserModelProfiles = (() => {
     },
     {
       id: "custom_asr",
-      name: "自定义档案",
+      name: "Cấu hình tùy chỉnh",
       providerType: "openai",
       baseUrl: "",
       model: "",
@@ -53,7 +53,7 @@ export const FuguangBrowserModelProfiles = (() => {
   const KNOWN_LLM_PROFILES = [
     {
       id: "siliconflow_llm",
-      name: "硅基流动",
+      name: "SiliconFlow",
       providerType: "openai",
       baseUrl: "https://api.siliconflow.cn/v1",
       model: "deepseek-ai/DeepSeek-V4-Flash",
@@ -61,7 +61,7 @@ export const FuguangBrowserModelProfiles = (() => {
     },
     {
       id: "bailian_llm",
-      name: "阿里云百炼",
+      name: "Alibaba Cloud Bailian",
       providerType: "openai",
       baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
       model: "qwen3.7-max",
@@ -69,7 +69,7 @@ export const FuguangBrowserModelProfiles = (() => {
     },
     {
       id: "volcengine_llm",
-      name: "火山引擎",
+      name: "Volcengine",
       providerType: "openai",
       baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
       model: "doubao-seed-2-0-lite-260428",
@@ -85,7 +85,7 @@ export const FuguangBrowserModelProfiles = (() => {
     },
     {
       id: "openai_custom",
-      name: "自定义档案",
+      name: "Cấu hình tùy chỉnh",
       providerType: "openai",
       baseUrl: "",
       model: "",
@@ -252,7 +252,7 @@ export const FuguangBrowserModelProfiles = (() => {
       seen.add(profile.id);
       output.push({
         ...profile,
-        name: profile.name || profile.model || "未命名档案"
+        name: profile.name || profile.model || "Cấu hình chưa đặt tên"
       });
     }
     return output;

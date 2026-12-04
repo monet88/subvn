@@ -239,7 +239,7 @@ assert.equal(context.normalizeFragmentedWindowAudioChunks, undefined);
   await Promise.resolve();
   assert.equal(operationSignal.aborted, false);
   assert.deepEqual(JSON.parse(JSON.stringify(context.cancelOffscreenJob("cancel-test"))), { ok: true, cancelled: true });
-  await assert.rejects(running, /任务已停止/);
+  await assert.rejects(running, /Tác vụ đã dừng/);
   assert.equal(operationSignal.aborted, true);
 }
 
@@ -263,11 +263,11 @@ assert.equal(context.normalizeFragmentedWindowAudioChunks, undefined);
   );
   await Promise.resolve();
   context.cancelOffscreenJob("retry-job", "run-old");
-  await assert.rejects(oldRun, /任务已停止/);
+  await assert.rejects(oldRun, /Tác vụ đã dừng/);
   assert.equal(oldSignal.aborted, true);
   assert.equal(nextSignal.aborted, false, "a late cancel from an old runToken must not abort the replacement run");
   context.cancelOffscreenJob("retry-job", "run-next");
-  assert.match(String((await nextSettled).error?.message || ""), /任务已停止/);
+  assert.match(String((await nextSettled).error?.message || ""), /Tác vụ đã dừng/);
 }
 
 {
@@ -356,7 +356,7 @@ async function assertLocalMediaAbortSkipsRecovery({ abortBeforeStart }) {
     await requestStarted;
     controller.abort(abortError);
   }
-  await assert.rejects(operation, /local media cancelled|任务已停止/);
+  await assert.rejects(operation, /local media cancelled|Tác vụ đã dừng/);
   assert.deepEqual(
     { requests, reloads },
     { requests: abortBeforeStart ? 0 : 1, reloads: 0 },
@@ -418,7 +418,7 @@ await assertLocalMediaAbortSkipsRecovery({ abortBeforeStart: false });
         pending,
         new Promise((_, reject) => setTimeout(() => reject(new Error(`${label} did not cancel promptly`)), 250))
       ]),
-      /cancelled|任务已停止/
+      /cancelled|Tác vụ đã dừng/
     );
     assert.notEqual(vm.runInContext("webFfmpegFrame", context), null, `${label} cancellation must not tear down shared initialization`);
     context.resetWebFfmpegFrame(new Error(`${label} cleanup`));
@@ -433,7 +433,7 @@ await assertLocalMediaAbortSkipsRecovery({ abortBeforeStart: false });
     const activeWait = context.ensureWebFfmpegFrameForJob(webFfmpegUrl, activeController.signal);
     await Promise.resolve();
     cancelledController.abort(new Error("first shared waiter cancelled"));
-    await assert.rejects(cancelledWait, /first shared waiter cancelled|任务已停止/);
+    await assert.rejects(cancelledWait, /first shared waiter cancelled|Tác vụ đã dừng/);
     assert.notEqual(vm.runInContext("webFfmpegFrame", context), null, "one cancelled job must not reset another job's shared initialization");
     vm.runInContext(`webFfmpegFrame.iframe.contentWindow = { postMessage() {} }; webFfmpegFrame.ready = true; webFfmpegFrame.resolveReady()`, context);
     await activeWait;
@@ -485,7 +485,7 @@ await assertLocalMediaAbortSkipsRecovery({ abortBeforeStart: false });
     }, { id: "blocked-init-request" });
     await Promise.resolve();
     blockedController.abort(new Error("queued init cancelled"));
-    await assert.rejects(blocked, /queued init cancelled|任务已停止/);
+    await assert.rejects(blocked, /queued init cancelled|Tác vụ đã dừng/);
 
     const next = context.requestWebFfmpegForJob({
       jobId: "queued-init-next",
@@ -869,7 +869,7 @@ await assertLocalMediaAbortSkipsRecovery({ abortBeforeStart: false });
         localMediaFileSize: fakeFile.size + 1,
         localMediaFileLastModified: fakeFile.lastModified
       }, fakeMediabunny),
-      /授权结果与当前播放器不一致/
+      /Kết quả cấp quyền file không khớp trình phát hiện tại/
     );
     await assert.rejects(
       () => context.createStoredLocalMediaMediabunnyInput({
@@ -878,7 +878,7 @@ await assertLocalMediaAbortSkipsRecovery({ abortBeforeStart: false });
         localMediaFileSize: fakeFile.size,
         localMediaFileLastModified: fakeFile.lastModified + 1
       }, fakeMediabunny),
-      /授权结果与当前播放器不一致/
+      /Kết quả cấp quyền file không khớp trình phát hiện tại/
     );
   } finally {
     context.fetch = originalFetch;
@@ -1039,7 +1039,7 @@ await assertLocalMediaAbortSkipsRecovery({ abortBeforeStart: false });
       { createFormat: () => ({}), extension: "aac", mime: "audio/aac" },
       { index: 1, start: 30, end: 60, coreStart: 32, coreEnd: 58 }
     ),
-    /本地媒体音轨分片封装结果为空/
+    /Kết quả đóng gói chunk track audio cục bộ rỗng/
   );
   assert.equal(sourceClosed, true);
   assert.equal(outputCancelled, false);
@@ -1080,7 +1080,7 @@ await assertLocalMediaAbortSkipsRecovery({ abortBeforeStart: false });
       duration: 120,
       localMediaFileKey: "file:///Volumes/share/Movie.mp4"
     }),
-    /本地媒体.*时长.*不一致/
+    /Thời lượng file không khớp trình phát hiện tại/
   );
   assert.equal(metadataRequested, true);
 }
@@ -1177,7 +1177,7 @@ await assertLocalMediaAbortSkipsRecovery({ abortBeforeStart: false });
   assert.equal(url, "chrome-extension://fuguang-test/web-ffmpeg/index.html?fgv=20260528-hls-cmaf-allowed-extensions");
   assert.throws(
     () => context.normalizeWebFfmpegUrl("https://ffmpeg.example.test/index.html"),
-    /Web FFmpeg 必须使用扩展内置页面/
+    /Web FFmpeg phải dùng trang tích hợp sẵn của extension/
   );
 }
 
@@ -1512,7 +1512,7 @@ audio-stream-inf.m3u8
       asrChunkSeconds: 900,
       duration: 10
     });
-    for (const message of ["FFmpeg 提取失败：FFmpeg 执行异常。返回码 未知；异常：memory access out of bounds",
+    for (const message of ["FFmpeg Trích xuất FFmpeg thất bại：FFmpeg gặp lỗi。返回码 未知；异常：memory access out of bounds",
       "RuntimeError: WebAssembly trap", "audio stream unavailable", "WebAssembly task cancelled"]) {
       for (const failures of [0, 1, 2]) {
         cache.clear();
@@ -1563,7 +1563,7 @@ audio-stream-inf.m3u8
     };
   };
   context.requestWebFfmpeg = async () => {
-    throw new Error("FFmpeg 提取失败：FFmpeg 返回非零退出码。返回码 1；最近日志：Stream map '0:a:0' matches no streams");
+    throw new Error("FFmpeg Trích xuất FFmpeg thất bại：FFmpeg trả về exit code khác 0。返回码 1；最近日志：Stream map '0:a:0' matches no streams");
   };
   context.reloadWebFfmpegFrame = async () => {
     reloadCalls += 1;
@@ -2166,7 +2166,7 @@ seg-000.m4s
       await requestStarted;
       controller.abort(abortError);
     }
-    await assert.rejects(operation, /HLS extraction cancelled|任务已停止/);
+    await assert.rejects(operation, /HLS extraction cancelled|Tác vụ đã dừng/);
     assert.deepEqual(
       { fetches, requests, reloads },
       abortBeforeStart
@@ -4036,7 +4036,7 @@ ${videoSegment}
     chrome.runtime.sendMessage = originalSendMessage;
   }
 
-  assert.match(errorMessage, /没有可用音频轨/);
+  assert.match(errorMessage, /không có track audio/);
   assert.equal(ffmpegCalled, false, "video-only HLS must be rejected before Web FFmpeg runs");
   assert.equal(fetched.includes(videoSegment), false, "video-only HLS segments should not be downloaded for ASR preflight");
 }
@@ -4467,4 +4467,29 @@ for (const root of ["file:///D:/media/", "file:///Volumes/媒体/", "https://cdn
   } finally {
     context.fetch = originalFetch;
   }
+}
+
+{
+  // Regression: Bilibili UPOS mirror failover only rewrites genuine Bilibili CDN hosts,
+  // and Web FFmpeg crash recovery matches current Vietnamese error messages.
+  const mirrors = context.bilibiliUposMirrorUrls("https://upos-sz-mirror08c.bilivideo.com/upgcxcode/12/34.m4s?e=1");
+  assert.equal(mirrors.length > 0, true);
+  assert.equal(mirrors.every(u => u.includes(".bilivideo.com/upgcxcode/12/34.m4s?e=1")), true);
+  const akamaiMirrors = context.bilibiliUposMirrorUrls("https://upos-hz-mirrorakam.akamaized.net/upgcxcode/12/34.m4s");
+  assert.equal(akamaiMirrors.length > 0, true);
+  assert.deepEqual(
+    [...context.bilibiliUposMirrorUrls("https://upos-evil.example.com/upgcxcode/12/34.m4s")],
+    []
+  );
+
+  assert.equal(
+    context.isRecoverableWebFfmpegRuntimeError(
+      new Error("Trích xuất FFmpeg thất bại: FFmpeg gặp lỗi. Input a.wav, output out.mp3, exit code không xác định. Lệnh: -i a.wav")
+    ),
+    true
+  );
+  assert.equal(
+    context.isRecoverableWebFfmpegRuntimeError(new Error("Tác vụ đã dừng.")),
+    false
+  );
 }

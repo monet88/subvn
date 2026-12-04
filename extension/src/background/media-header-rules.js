@@ -375,7 +375,7 @@ export const FuguangMediaHeaderRules = (() => {
         return id;
       }
     }
-    throw new Error("媒体请求头临时规则已用尽，请稍后重试。");
+    throw new Error("Đã hết rule tạm cho media header; hãy thử lại sau.");
   }
 
   async function getSessionRules() {

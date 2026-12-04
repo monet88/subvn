@@ -96,14 +96,14 @@ Object.assign(context, context.FuguangBrowserFunAsrProvider);
       end: 7202.2,
       text: "こんにちは",
       speakerId: 0,
-      speakerLabel: "分段 2 · 说话人 1"
+      speakerLabel: "Đoạn 2 · Người nói 1"
     },
     {
       start: 7202.5,
       end: 7203.6,
       text: "どうぞ",
       speakerId: 1,
-      speakerLabel: "分段 2 · 说话人 2"
+      speakerLabel: "Đoạn 2 · Người nói 2"
     }
   ]);
 }
@@ -226,7 +226,7 @@ Object.assign(context, context.FuguangBrowserFunAsrProvider);
         request,
         new Promise((_resolve, reject) => setTimeout(() => reject(new Error("Fun-ASR body timeout was not enforced")), 100))
       ]),
-      /Fun-ASR 请求超时/
+      /Yêu cầu Fun-ASR quá hạn/
     );
   } finally {
     context.fetch = originalFetch;
@@ -347,7 +347,7 @@ for (const [remoteTaskStatus, expectedStatus] of [
   assert.equal(outcome.confirmed, false);
   assert.equal(outcome.taskId, "task-timeout");
   assert.equal(outcome.httpStatus, 0);
-  assert.match(outcome.message, /超时/);
+  assert.match(outcome.message, /quá hạn/);
 }
 
 {
@@ -421,7 +421,7 @@ for (const [label, responseFactory] of [
   );
   assert.equal(queried.known, false);
   assert.equal(queried.taskStatus, "");
-  assert.match(queried.message, /超时/);
+  assert.match(queried.message, /quá hạn/);
 }
 
 {

@@ -49,5 +49,6 @@ assert.equal(
 
 assert.equal(
   renderHelpWithLocaleInputs({ search: "?lang=zh", storedLocale: "en", languages: ["en-US"] }),
-  "zh-CN"
+  "en",
+  "zh is no longer a supported UI locale; the stored locale wins"
 );

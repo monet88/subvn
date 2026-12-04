@@ -335,6 +335,9 @@ button:disabled {
   overflow-x: hidden;
   padding: 12px;
 }
+.subtitle-list.collapsed {
+  display: none;
+}
 
 .candidate-section {
   display: grid;
@@ -542,40 +545,6 @@ button:disabled {
   color: var(--subtle);
   margin-top: -8px;
 }
-
-.allowed-sites-list {
-  display: grid;
-  gap: 6px;
-}
-
-.allowed-site-row {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-  min-width: 0;
-}
-
-.allowed-site-row span {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.allowed-site-row .allowed-site-duplicate {
-  color: var(--subtle);
-  text-decoration: underline dotted;
-}
-
-.allowed-site-add-row {
-  display: flex;
-  gap: 8px;
-}
-
-.allowed-site-add-row input {
-  flex: 1;
-  min-width: 0;
-}
-
 .job-header {
   align-items: start;
   display: grid;

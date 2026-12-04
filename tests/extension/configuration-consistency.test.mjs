@@ -24,7 +24,7 @@ assert.ok(llmProfiles.some(profile => profile.id === backgroundProfiles.DEFAULT_
 assert.equal(llmProfiles.length, 5);
 const defaultLlmProfile = llmProfiles.find(profile => profile.id === backgroundProfiles.DEFAULT_LLM_PROFILE_ID);
 assert.equal(defaultLlmProfile.id, "openai_custom");
-assert.equal(defaultLlmProfile.name, "自定义档案");
+assert.equal(defaultLlmProfile.name, "Cấu hình tùy chỉnh");
 assert.equal(defaultLlmProfile.providerType, "openai");
 assert.equal(defaultLlmProfile.baseUrl, "");
 assert.equal(defaultLlmProfile.model, "");
